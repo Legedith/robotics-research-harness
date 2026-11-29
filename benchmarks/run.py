@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+from statistics import median
 import subprocess
 import tempfile
 import time
@@ -26,7 +27,10 @@ def write(path, value):
 
 
 def install(workspace):
-    shutil.copytree(ROOT / PACKAGE, workspace / PACKAGE, ignore=shutil.ignore_patterns("__pycache__"))
+    source = ROOT / PACKAGE
+    if source.is_symlink() or any(path.is_symlink() for path in source.rglob("*")):
+        raise RuntimeError("benchmark package may not contain symlinks")
+    shutil.copytree(source, workspace / PACKAGE, ignore=shutil.ignore_patterns("__pycache__"))
     cli("setup", workspace, "--client", "codex", "--apply")
 
 
@@ -110,7 +114,7 @@ def native_home():
         raise SystemExit("native requires CODEX_HOME to reference a disposable Codex directory")
     home = Path(home).resolve()
     config = home / "config.toml"
-    if config.is_symlink():
+    if config.is_symlink() or (config.exists() and not config.is_file()):
         raise SystemExit("native expects a regular config.toml in the disposable Codex directory")
     if config.exists():
         try:
@@ -132,7 +136,7 @@ def _json_object(value):
 
 
 def inspect_rollout(home, thread_id):
-    counts = {"role_requested": 0, "role_accepted": 0}
+    counts = {"dispatches": 0, "role_requested": 0, "role_accepted": 0}
     if not isinstance(thread_id, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", thread_id):
         return {**counts, "status": "missing_thread_id"}
     # Read only the exact session identified by this invocation's live event stream.
@@ -144,7 +148,7 @@ def inspect_rollout(home, thread_id):
         data = stream.read(CAPTURE_LIMIT + 1)
     if len(data) > CAPTURE_LIMIT:
         return {**counts, "status": "rollout_too_large"}
-    requested, accepted = set(), set()
+    dispatches, requested, accepted = set(), set(), set()
     for line in data.splitlines():
         event = _json_object(line.decode("utf-8", errors="replace"))
         if event.get("type") != "response_item":
@@ -153,14 +157,16 @@ def inspect_rollout(home, thread_id):
         call_id = payload.get("call_id")
         if not isinstance(call_id, str):
             continue
-        if (payload.get("type") == "function_call" and payload.get("name") == "spawn_agent"
-                and _json_object(payload.get("arguments")).get("agent_type") == ROLE):
-            requested.add(call_id)
+        if payload.get("type") == "function_call" and payload.get("name") == "spawn_agent":
+            dispatches.add(call_id)
+            if _json_object(payload.get("arguments")).get("agent_type") == ROLE:
+                requested.add(call_id)
         if payload.get("type") == "function_call_output":
             task_name = _json_object(payload.get("output")).get("task_name")
             if isinstance(task_name, str) and task_name:
                 accepted.add(call_id)
-    return {"role_requested": len(requested), "role_accepted": len(requested & accepted), "status": "read"}
+    return {"dispatches": len(dispatches), "role_requested": len(requested),
+            "role_accepted": len(requested & accepted), "status": "read"}
 
 
 def _stop(process):
@@ -191,7 +197,8 @@ def run_host(args, executable, workspace, prompt, logdir):
                "-c", "allow_login_shell=false", "-c", "shell_environment_policy.ignore_default_excludes=false",
                "-c", "agents.enabled=" + ("true" if args.mode == "native" else "false")]
     if args.mode == "native":
-        command.extend(("--trust", "-c", "agents.max_concurrent_threads_per_session=1"))
+        command.extend(("--trust", "-c", "agents.max_concurrent_threads_per_session=1",
+                        "-c", "agents.default_subagent_model=" + json.dumps(args.model)))
     else:
         command.extend(("--ignore-user-config", "--ephemeral"))
     command.append(prompt)
@@ -267,8 +274,29 @@ def evaluate(args, output, executable):
                         "prompt_sha256": sha256(case["prompt"].encode()).hexdigest(),
                         "fixture_sha256": case["fixture_sha256"]}
                 pairs.append(pair)
-    return {"pairs": pairs, "passed": {arm: sum(pair["arms"][arm]["score"]["passed"] for pair in pairs)
-                                       for arm in ("plain", "assisted")}}
+    return {"pairs": pairs, **summarize(pairs)}
+
+
+def summarize(pairs):
+    passed = {"plain": 0, "assisted": 0}
+    outcomes = {"both_passed": 0, "both_missed": 0, "plain_only": 0, "assisted_only": 0, "incomplete": 0}
+    category = {(True, True): "both_passed", (False, False): "both_missed",
+                (True, False): "plain_only", (False, True): "assisted_only"}
+    paired_elapsed = []
+    for pair in pairs:
+        plain = pair["arms"]["plain"]
+        assisted = pair["arms"]["assisted"]
+        plain_passed = plain["score"]["passed"]
+        assisted_passed = assisted["score"]["passed"]
+        passed["plain"] += plain_passed
+        passed["assisted"] += assisted_passed
+        if plain["failure"] is not None or assisted["failure"] is not None:
+            outcomes["incomplete"] += 1
+            continue
+        outcomes[category[plain_passed, assisted_passed]] += 1
+        paired_elapsed.append(assisted["elapsed_seconds"] - plain["elapsed_seconds"])
+    return {"passed": passed, "pair_outcomes": outcomes,
+            "median_paired_assisted_minus_plain_seconds": round(median(paired_elapsed), 6) if paired_elapsed else None}
 
 
 def native(args, output, executable, home):
@@ -285,7 +313,7 @@ def native(args, output, executable, home):
         rollout = inspect_rollout(home, trial["thread_id"])
         trial["native_rollout"] = rollout
         trial["validated"] = (trial["score"]["passed"] and trial["completed_turns"] == 1
-                              and rollout["role_requested"] == rollout["role_accepted"] == 1)
+                              and rollout["dispatches"] == rollout["role_requested"] == rollout["role_accepted"] == 1)
         return trial
 
 

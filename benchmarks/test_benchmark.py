@@ -90,6 +90,7 @@ class Benchmark(unittest.TestCase):
     def test_local_fixtures(self):
         report = self.run_benchmark("local")
         self.assertEqual(report["passed"], {"plain": 3, "assisted": 3})
+        self.assertEqual(report["pair_outcomes"]["both_passed"], 3)
         self.assertEqual([pair["order"][0] for pair in report["pairs"]], ["plain", "assisted", "plain"])
 
     def test_requires_explicit_authorization(self):
@@ -107,7 +108,8 @@ class Benchmark(unittest.TestCase):
     def test_native_requires_matching_dispatch_receipt(self):
         report = self.run_benchmark("native", "--model", "test", "--codex", self.fake, "--allow-provider-call")
         self.assertTrue(report["validated"])
-        self.assertEqual(report["native_rollout"], {"status": "read", "role_requested": 1, "role_accepted": 1})
+        self.assertEqual(report["native_rollout"], {"status": "read", "dispatches": 1,
+                                                    "role_requested": 1, "role_accepted": 1})
         self.assertNotIn("child-task", json.dumps(report))
 
     def test_native_final_answer_is_insufficient(self):
@@ -125,6 +127,7 @@ class Benchmark(unittest.TestCase):
         report = self.run_benchmark("live", "--case", "frames", "--model", "stop-me", "--codex", self.fake,
                                     "--allow-provider-call", "--timeout", "1", code=1)
         self.assertEqual([trial["failure"] for trial in report["pairs"][0]["arms"].values()], ["timeout"] * 2)
+        self.assertIsNone(report["median_paired_assisted_minus_plain_seconds"])
 
 
 if __name__ == "__main__":
