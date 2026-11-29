@@ -55,6 +55,23 @@ class ProductTests(unittest.TestCase):
         self.assertIn("symlink", error)
         self.assertEqual(list(other.iterdir()), [])
 
+    def test_claude_setup_installs_native_skill_and_shared_roles(self):
+        preview = self.command("setup", self.root, "--client", "claude")
+        self.assertEqual(len(preview["files"]), 6)
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.command("setup", self.root, "--client", "claude", "--apply")
+        skill = self.root / ".claude/skills/robotics-harness/SKILL.md"
+        self.assertIn("name: robotics-harness", skill.read_text())
+        for profile in self.command("team", "profiles"):
+            agent = self.root / ".claude/agents" / f"{profile['name']}.md"
+            frontmatter, instructions = agent.read_text().split("---\n")[1:]
+            self.assertIn(f"name: {profile['name']}\n", frontmatter)
+            self.assertIn("model: inherit", frontmatter)
+            self.assertIn(profile["developer_instructions"].strip(), instructions)
+        self.assertFalse((self.root / ".codex").exists())
+        repeated = self.command("setup", self.root, "--client", "claude", "--apply")
+        self.assertTrue(all(item["status"] == "unchanged" for item in repeated["files"]))
+
     def test_preview_detects_non_directory_ancestor(self):
         (self.root / ".agents").write_text("pre-existing plain file", encoding="utf-8")
         plan = self.command("setup", self.root)

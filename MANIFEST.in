@@ -2,4 +2,5 @@ graft .agents
 graft docs
 graft examples
 graft tests
+graft benchmarks
 global-exclude *.py[cod]

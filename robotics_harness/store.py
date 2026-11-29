@@ -181,6 +181,17 @@ class Project:
         return [dict(json.loads(row["report"]), directory=str(self.attempt_path(run_id, row["number"])))
                 for row in rows]
 
+    def budget(self, resources):
+        attempts = [json.loads(row[0]) for row in self.db.execute("SELECT report FROM attempts")]
+        seconds = [attempt.get("elapsed_seconds", attempt.get("planned_timeout_seconds")) for attempt in attempts]
+        used = sum(value for value in seconds if value is not None)
+        limit = resources.get("max_total_seconds")
+        attempt_limit = resources.get("max_total_attempts")
+        return {"attempts": len(attempts), "accounted_seconds": round(used, 6),
+                "unaccounted_attempts": seconds.count(None),
+                "remaining_attempts": attempt_limit - len(attempts) if attempt_limit is not None else None,
+                "remaining_seconds": limit - used if limit is not None else None}
+
     def save_attempt(self, report, *, start=False):
         with self.db:
             stored = {key: value for key, value in report.items() if key != "directory"}
@@ -259,4 +270,5 @@ class Project:
                                    ORDER BY old.id""", (run_id, run_id))
         matching_notes = [dict(row) for row in notes if not query or query.casefold() in row["text"].casefold()]
         return {"project": str(self.root), "intake": current, "runs": runs,
+                "budget": self.budget(current.get("resources", {})),
                 "notes": matching_notes, "external_evidence": self.evidence_records(run_id)}

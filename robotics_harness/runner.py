@@ -12,6 +12,7 @@ import sys
 import time
 
 from . import __version__
+from .isolation import bubblewrap
 from .records import (ENVIRONMENTS, HarnessError, LOG_LIMIT, RESULT, copy_file,
                       digest, evaluate, file_identity, read_json, validate_spec)
 from .store import timestamp
@@ -73,13 +74,17 @@ def capture(argv, work, attempt, timeout, lock_fd, report):
     report["command"] = [str(Path(resolved).absolute()), *argv[1:]]
     report["executable"] = file_identity(executable)
     report["execution_context"]["environment_variables"] = env
+    isolated = report["execution_context"]["isolation"] == "bubblewrap"
+    launch = bubblewrap(report["command"], work) if isolated else report["command"]
+    if isolated:
+        report["execution_context"]["sandbox_sha256"] = file_identity(Path(launch[0]).resolve())["sha256"]
     counts = dict.fromkeys(LOGS, 0)
     limits_hit = set()
     with (attempt / LOGS[0]).open("xb") as stdout, (attempt / LOGS[1]).open("xb") as stderr:
         streams = {LOGS[0]: stdout, LOGS[1]: stderr}
-        process = subprocess.Popen(report["command"], cwd=work, env=env, stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(launch, cwd=work, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   start_new_session=True, pass_fds=(lock_fd,))
+                                   start_new_session=True, pass_fds=() if isolated else (lock_fd,))
         try:
             with process.stdout, process.stderr, selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ, LOGS[0])
@@ -122,8 +127,17 @@ def execute(project, run_id):
         plan = project.checked_plan(run_id)
         spec = plan["spec"]
         validate_spec(spec)
-        if project.intake() != plan["intake"]:
+        intake = project.intake()
+        if intake != plan["intake"]:
             raise HarnessError("project intake changed; prepare again against the current constraints")
+        resources = intake.get("resources", {})
+        if {"max_total_attempts", "max_total_seconds"} & resources.keys():
+            budget = project.budget(resources)
+            if budget["remaining_attempts"] is not None and budget["remaining_attempts"] <= 0:
+                raise HarnessError("project attempt budget exhausted")
+            if budget["remaining_seconds"] is not None and (budget["unaccounted_attempts"]
+                    or spec["timeout_seconds"] > budget["remaining_seconds"]):
+                raise HarnessError("project time budget cannot cover the planned timeout or unaccounted attempts")
         previous = project.attempts(run_id)
         if previous and previous[-1]["status"] == "running":
             raise HarnessError("unreconciled attempt; run recover and inspect the evidence before retrying")
@@ -138,6 +152,10 @@ def execute(project, run_id):
                   "status": "running", "verdict": None, "started": timestamp(),
                   "execution_context": environment_identity(), "exit_code": None,
                   "files": {}, "truncated_logs": [], "directory": str(attempt)}
+        report["planned_timeout_seconds"] = spec["timeout_seconds"]
+        report["execution_context"]["isolation"] = (
+            "bubblewrap" if "bubblewrap" in (intake.get("isolation"), spec.get("isolation")) else "trusted"
+        )
         project.save_attempt(report, start=True)
         started = time.monotonic()
         try:

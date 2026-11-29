@@ -3,6 +3,7 @@
 from importlib import resources, util
 from pathlib import Path
 import hashlib
+import json
 import os
 import sys
 import sysconfig
@@ -11,6 +12,7 @@ import uuid
 from .records import HarnessError, open_regular, read_json
 from .runner import execute, verify
 from .store import Project, init_project
+from .team import profiles
 
 
 WORKFLOWS = {
@@ -90,11 +92,23 @@ def stdio_settings(root):
 
 def bundled_files(client):
     bundle = resources.files("robotics_harness").joinpath("resources")
-    yield ".agents/skills/robotics-harness/SKILL.md", bundle.joinpath("skill", "SKILL.md").read_bytes()
+    skill_root = ".claude" if client == "claude" else ".agents"
+    yield f"{skill_root}/skills/robotics-harness/SKILL.md", bundle.joinpath("skill", "SKILL.md").read_bytes()
     if client == "codex":
         for profile in sorted(bundle.joinpath("profiles").iterdir(), key=lambda item: item.name):
             if profile.name.endswith(".toml") and profile.is_file():
                 yield f".codex/agents/{profile.name}", profile.read_bytes()
+    elif client == "claude":
+        for profile in profiles():
+            name = profile["name"]
+            description = json.dumps(profile["description"], ensure_ascii=False)
+            instructions = profile["developer_instructions"].strip()
+            content = (f"---\nname: {name}\ndescription: {description}\nmodel: inherit\n---\n\n"
+                       f"{instructions}\n\n"
+                       "Use the task and packet provided by the parent session. Return the report in the "
+                       "packet's format so the parent can submit it with its lease. Ask the parent for "
+                       "missing context or authorization.\n")
+            yield f".claude/agents/{name}.md", content.encode("utf-8")
 
 
 def setup(root, client, apply):
@@ -188,7 +202,7 @@ def demo(root, case, output):
 def register(commands):
     configure = commands.add_parser("setup", help="preview or install workspace-local agent support")
     configure.add_argument("target", type=Path, nargs="?", default=Path.cwd())
-    configure.add_argument("--client", choices=("codex", "generic"), default="codex")
+    configure.add_argument("--client", choices=("codex", "claude", "generic"), default="codex")
     configure.add_argument("--apply", action="store_true")
     guides = commands.add_parser("workflow", help="find the right investigation workflow")
     guides.add_argument("name", nargs="?", choices=WORKFLOWS)

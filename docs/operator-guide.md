@@ -15,6 +15,8 @@ Keep raw traces, local credentials, and restricted research outside shared works
 3. Choose a stopping rule, wall time, and attempt budget appropriate to the decision. A cheap fixture, short replay, or reduced simulation can reveal missing inputs and systematic error before expensive trials. Use repeated trials when they inform variation rather than compensate for an invalid measurement.
 4. Prepare the specification. Check the declared dependencies, executable, and environment before handing the run ID to the execution step.
 
+Use [execution controls](execution-controls.md) to configure Linux isolation and project-wide budgets.
+
 ## Experiment specification
 
 A specification is a JSON object. These fields are required.

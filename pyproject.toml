@@ -1,17 +1,20 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "robotics-research-harness"
-version = "1.0.0"
+version = "1.1.0"
 description = "Robotics investigation workflows, specialist handoffs, and verifiable experiments for coding agents"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
 dynamics = ["mujoco==3.3.7"]
+rosbag = ["PyYAML==6.0.3"]
 
 [project.scripts]
 robotics-harness = "robotics_harness.cli:main"

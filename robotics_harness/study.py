@@ -159,7 +159,7 @@ def run(project, study_id, max_runs):
 
 def runtime_signature(attempt):
     host = attempt["execution_context"]
-    fields = ("harness_source_sha256", "python", "python_prefix", "python_distributions_sha256",
+    fields = ("harness_source_sha256", "python", "python_prefix", "python_distributions_sha256", "isolation", "sandbox_sha256",
               "system", "machine", "kernel")
     return tuple(host.get(key) for key in fields) + (
         attempt.get("executable", {}).get("sha256"),)

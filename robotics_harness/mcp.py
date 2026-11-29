@@ -6,7 +6,7 @@ import re
 import sqlite3
 import sys
 
-from . import __version__, study, team
+from . import __version__, capability, discovery, study, team
 from .product import workflow_catalog
 from .records import HarnessError, canonical, unique_keys
 from .runner import verify
@@ -35,6 +35,8 @@ TOOLS = {entry["name"]: entry for entry in (
                {"name": {"type": "string", "maxLength": 64}}),
     definition("specialists", "Discover the available specialist roles and handoff instructions."),
     definition("team_state", "Read the specialist queue and evidence review status.", {"limit": LIMIT}),
+    definition("capability_state", "Count recorded engineering failures, proposed improvements and retained capabilities."),
+    definition("discovery_state", "Summarize domain discovery coverage and experiment blockers."),
     definition("study_state", "Read a registered paired study or list project studies.", {"study_id": IDENTIFIER}),
     definition("evaluate_study", "Recompute the effect across verified, comparable pairs.",
                {"study_id": IDENTIFIER}, ("study_id",)),
@@ -112,6 +114,15 @@ def call(root, name, args, include_content):
             return result
         if name == "team_state":
             return team_view(team.team_status(project), args.get("limit", 20), include_content)
+        if name == "capability_state":
+            ledger = capability.capability_status(project)
+            return {key: len(ledger[key]) for key in capability.TABLES}
+        if name == "discovery_state":
+            result = discovery.status(project)
+            if not include_content:
+                for record in result["records"]:
+                    record.pop("domain", None)
+            return result
         if name == "study_state":
             result = study.status(project, args.get("study_id"))
             if not include_content:

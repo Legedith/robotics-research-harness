@@ -25,6 +25,8 @@ Set `TASK` to the route response's `id`. The claim response includes `lease_toke
 
 For Codex, install into the chosen workspace's project-scoped agent directory, then ask the parent in that workspace to delegate the packet explicitly to the indicated profile. Keep the prompt limited to the assignment and its packet. Profiles inherit the parent session's permissions and model defaults. [Codex custom agents](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents)
 
+For Claude Code, run `robotics-harness setup WORKSPACE --client claude --apply`. From that workspace, ask Claude to use the named subagent, for example `robotics-diagnosis`, on the assignment and its handoff packet. The subagent returns the structured report and the parent submits it with the lease token. The role uses the parent model by default. [Claude Code custom subagents](https://code.claude.com/docs/en/sub-agents)
+
 ```sh
 robotics-harness team install-profiles .codex/agents
 robotics-harness team profiles

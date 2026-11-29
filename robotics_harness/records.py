@@ -112,13 +112,24 @@ def valid_number(value):
 def validate_intake(intake):
     for key in ("task", "success"):
         text_field(intake.get(key), f"project {key}")
+    if intake.get("isolation", "trusted") not in ("trusted", "bubblewrap"):
+        raise HarnessError("project isolation must be trusted or bubblewrap")
+    resources = intake.get("resources", {})
+    if not isinstance(resources, dict):
+        raise HarnessError("project resources must be an object")
+    attempts = resources.get("max_total_attempts", 1)
+    seconds = resources.get("max_total_seconds", 1)
+    if type(attempts) is not int or attempts < 1 or not valid_number(seconds) or seconds <= 0:
+        raise HarnessError("project resource limits must be positive, with an integer attempt limit")
 
 
 def validate_spec(spec):
     required = {"schema", "environment", "question", "hypothesis", "comparison",
                 "stop", "argv", "inputs", "timeout_seconds", "max_attempts", "expect"}
-    if set(spec) - required - {"replicate"} or required - set(spec):
-        raise HarnessError(f"experiment fields must be {', '.join(sorted(required))}, with optional replicate")
+    if set(spec) - required - {"replicate", "isolation"} or required - set(spec):
+        raise HarnessError(f"experiment fields must be {', '.join(sorted(required))}, with optional replicate and isolation")
+    if spec.get("isolation", "trusted") not in ("trusted", "bubblewrap"):
+        raise HarnessError("experiment isolation must be trusted or bubblewrap")
     if type(spec["schema"]) is not int or spec["schema"] != 1:
         raise HarnessError("experiment schema must be 1")
     if spec["environment"] not in ENVIRONMENTS:

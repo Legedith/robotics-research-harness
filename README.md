@@ -33,7 +33,7 @@ robotics-harness setup ./your-workspace --apply
 robotics-harness team profiles
 ```
 
-`setup` previews the exact workspace files and their digests. Codex setup installs a project skill and five native roles for planning, experiment design, diagnosis, independent evidence review, and safety scoping. Use `--client generic` for the skill alone. The optional MCP server exposes typed read-only tools for a single project. [Installation and MCP](docs/integrations.md) · [Specialist workflow](docs/specialists.md)
+`setup` previews the exact workspace files and their digests. Codex setup installs a project skill and five native roles for planning, experiment design, diagnosis, independent evidence review, and safety scoping. Use `--client claude` to install the same roles and skill for Claude Code, or `--client generic` for the portable skill alone. The optional MCP server exposes typed read-only tools for a single project. [Installation and MCP](docs/integrations.md) · [Specialist workflow](docs/specialists.md)
 
 > Use the robotics harness on this project. The odometry and position fixes agree on straight segments and disagree during turns. Write down what would distinguish timestamp error from calibration error. Propose the cheapest controlled check, route the useful work, and bring me the verified observations and next unresolved question.
 
@@ -42,14 +42,17 @@ robotics-harness team profiles
 | Start here | Use it to |
 | --- | --- |
 | `workflow` and `workflow frames` | Discover investigation recipes and the roles and checks they call for. |
+| `discover` | Map sources, terminology and unknowns in an unfamiliar domain before proposing a decisive test. |
+| `artifact` | Inspect expanded URDF topology and rosbag2 indexes or metadata offline. |
 | `init` and `inspect` | Record the success criterion, inspect transform closure, and find timestamp defects or candidate stalls in offline logs. |
 | `prepare`, `run`, and `verify` | Freeze input bytes, run a reviewed adapter within its budget, and verify the result and its scope. |
 | `study` | Register baseline and candidate arms with matching seeds, resume bounded batches, and assess effect only with verified, comparable pairs. |
+| `capability` | Turn a verified engineering failure into a tested, reusable workflow improvement. |
 | `team` and `note` | Route tasks with leases and evidence references, independently review claims, and supersede outdated conclusions. |
 | `report` | Open a self-contained audit of a project in the browser, with an explicit share-safe view. |
 
-[Operator guide](docs/operator-guide.md) · [Diagnostics and studies](docs/diagnostics-and-studies.md) · [Evidence console](docs/evidence-console.md) · [Architecture](docs/architecture.md) · [Comparison with REA](docs/comparison.md)
+[Operator guide](docs/operator-guide.md) · [Execution controls](docs/execution-controls.md) · [Capability improvement](docs/capability-improvement.md) · [Domain discovery](docs/domain-discovery.md) · [Benchmarks](docs/benchmarking.md) · [Diagnostics and studies](docs/diagnostics-and-studies.md) · [Evidence console](docs/evidence-console.md) · [Architecture](docs/architecture.md) · [Comparison with REA](docs/comparison.md)
 
 Execution covers reviewed offline and simulation adapters with OS-limited permissions. Hardware evidence can be recorded with its source and operator attestation. Physical actuation and safety authority remain with the operator's system. See the [validation record](docs/validation-v1.md) for measured coverage and open items.
 
-All example inputs are synthetic. Keep your own project records, hardware traces, and operator evidence in an access-controlled workspace.
+The harness is available under the [MIT License](LICENSE). All example inputs are synthetic. Keep your own project records, hardware traces, and operator evidence in an access-controlled workspace.
