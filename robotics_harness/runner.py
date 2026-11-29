@@ -85,6 +85,7 @@ def capture(argv, work, attempt, timeout, lock_fd, report):
         process = subprocess.Popen(launch, cwd=work, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    start_new_session=True, pass_fds=() if isolated else (lock_fd,))
+        cleanup_requested = False
         try:
             with process.stdout, process.stderr, selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ, LOGS[0])
@@ -102,11 +103,23 @@ def capture(argv, work, attempt, timeout, lock_fd, report):
                         time.sleep(min(remaining, 0.05))
                 # Close out helpers in the same process group before taking evidence.
                 kill_group(process)
+                cleanup_requested = True
                 drain_deadline = time.monotonic() + 0.5
                 while selector.get_map() and time.monotonic() < drain_deadline:
                     drain(selector, streams, counts, limits_hit, 0.05)
         finally:
-            kill_group(process)
+            # Do not signal the same group twice after a successful SIGKILL.
+            # Darwin can reject the redundant signal during process teardown.
+            if not cleanup_requested:
+                try:
+                    kill_group(process)
+                except PermissionError as exc:
+                    report["cleanup_unconfirmed"] = True
+                    report["cleanup_error"] = str(exc)
+                    try:
+                        process.kill()
+                    except (PermissionError, ProcessLookupError):
+                        pass
             try:
                 report["exit_code"] = process.wait(timeout=2)
             except subprocess.TimeoutExpired:

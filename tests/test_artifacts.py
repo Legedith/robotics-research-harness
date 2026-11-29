@@ -89,6 +89,15 @@ class ArtifactsTests(unittest.TestCase):
         self.assertEqual(bag.read_bytes(), content)
         self.assertEqual(list(self.root.iterdir()), [bag])
 
+    def test_bag_symlink_is_rejected(self):
+        bag = self.database("original.db3", [(5, 100)])
+        alias = self.root / "alias.db3"
+        alias.symlink_to(bag)
+        self.assertIn("contains a symlink", self.command("rosbag", alias, code=2))
+        directory = self.root / "linked-directory"
+        directory.symlink_to(self.root, target_is_directory=True)
+        self.assertIn("contains a symlink", self.command("rosbag", directory / bag.name, code=2))
+
     def test_missing_yaml_dependency_reports_direct_database_path(self):
         message = self.command("rosbag", self.metadata(), code=2, no_site=True)
         self.assertIn("optional 'rosbag' extra", message)
