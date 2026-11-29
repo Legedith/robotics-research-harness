@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "Holdout benefit of fitting clock and translation jointly",
+  "base": "experiment.json",
+  "arms": {"baseline": ["--arm", "repeated"], "candidate": ["--arm", "joint"]},
+  "pairs": [
+    {"id": "seed-0", "args": ["--seed-offset", "0"]},
+    {"id": "seed-250", "args": ["--seed-offset", "250"]},
+    {"id": "seed-500", "args": ["--seed-offset", "500"]},
+    {"id": "seed-750", "args": ["--seed-offset", "750"]}
+  ],
+  "metric": "worst_holdout_rmse_m",
+  "direction": "lower",
+  "min_effect": 0.20
+}

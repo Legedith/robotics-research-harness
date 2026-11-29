@@ -1,0 +1,13 @@
+<mujoco model="flywheel bench">
+  <compiler angle="radian"/>
+  <option timestep="0.002" integrator="RK4" gravity="0 0 0"/>
+  <worldbody>
+    <body name="flywheel">
+      <joint name="shaft" type="hinge" axis="0 0 1" damping="0.025"/>
+      <geom type="cylinder" size="0.2 0.025" mass="1" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="drive" joint="shaft" gear="1"/>
+  </actuator>
+</mujoco>

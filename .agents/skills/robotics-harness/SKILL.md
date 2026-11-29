@@ -1,0 +1,16 @@
+---
+name: robotics-harness
+description: Investigate robotics failures, plan controlled experiments, and review evidence from offline or simulation projects. Use for frame and timing disagreements, replay and liveness, simulation model calibration, and artifact or deployment evidence review.
+---
+
+# Robotics investigations
+
+Use `robotics-harness` from an installed environment, or `python3 -m robotics_harness` from the checkout. Run `doctor` and `workflow` to discover available tools and investigation guides. Start a new project with `init` and a measurable success criterion. Resume with `status PROJECT`, `team status PROJECT`, and `verify PROJECT RUN_ID` for evidence that matters to the next decision.
+
+Record relevant constraints, frames, clock, reference measurement, compute budget, and stop conditions in `project.json` before preparing an experiment. Use the smallest discriminating check. `inspect frames` checks redundant transform paths. `inspect trace` examines timestamp integrity and candidate stalls. Register matched repeats with `study` when a single comparison leaves uncertainty. Include negative controls and separate held-out observations from tuning data.
+
+Use `team profiles` to discover the systems planner, experiment designer, trace diagnostician, independent reviewer, and safety analyst. Route only work that benefits from a distinct perspective. Give the specialist its `team packet` and a scoped objective. Assign evidence review to someone independent of the original finding. Base follow-up decisions on the verified run and review, and retain unresolved questions. A single investigator can use the same profiles without starting multiple sessions.
+
+Read every adapter and its declared inputs before execution. Use `prepare`, `run`, then `verify`. For an interrupted process, reconcile with `recover` and inspect its record before spending another attempt. A repeated failure with the same evidence calls for a new diagnostic before another retry. Use `note --supersedes` when new evidence overturns a prior finding.
+
+Keep offline or simulator permissions at the OS boundary. Record authorized operator evidence with `evidence`, labeled by observed stage and environment. Distinguish execution status, task outcome, and human attestation. Open a local `report` for the audit and choose its contents explicitly before sharing. Document the narrow supported claim and the next unresolved decision.

@@ -1,0 +1,5 @@
+graft .agents
+graft docs
+graft examples
+graft tests
+global-exclude *.py[cod]

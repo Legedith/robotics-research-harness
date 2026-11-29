@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "environment": "simulation",
+  "question": "Is the discrepancy between mobile-robot odometry and position fixes explained by a clock offset, a spatial offset, or measurement noise?",
+  "hypothesis": "A delay and translation fitted on a turning route reduce matched holdout errors. Straight travel alone cannot identify the delay when translation is also unknown.",
+  "comparison": "Use the same held-out samples for every candidate. Compare a raw fix, repeated fixes, translation correction, clock correction, and combined correction across two turning routes. Include straight-travel and zero-delay controls.",
+  "stop": "Fit once per calibration case and score fixed holdouts. Report ambiguity when multiple clock offsets fit straight travel equally well.",
+  "argv": ["{python}", "experiment.py"],
+  "inputs": ["experiment.py"],
+  "timeout_seconds": 10,
+  "max_attempts": 1,
+  "expect": {"metric": "failed_checks", "operator": "==", "threshold": 0}
+}

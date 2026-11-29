@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robotics-research-harness"
+version = "1.0.0"
+description = "Robotics investigation workflows, specialist handoffs, and verifiable experiments for coding agents"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dynamics = ["mujoco==3.3.7"]
+
+[project.scripts]
+robotics-harness = "robotics_harness.cli:main"
+
+[tool.setuptools]
+packages = ["robotics_harness"]
+
+[tool.setuptools.package-data]
+robotics_harness = ["resources/skill/SKILL.md", "resources/profiles/*.toml", "resources/report/*"]
+
+[tool.setuptools.data-files]
+"share/robotics-harness/examples/contact" = ["examples/contact/experiment.json", "examples/contact/experiment.py"]
+"share/robotics-harness/examples/mobile" = ["examples/mobile/experiment.json", "examples/mobile/experiment.py", "examples/mobile/study.json"]
+"share/robotics-harness/examples/dynamics" = ["examples/dynamics/experiment.json", "examples/dynamics/experiment.py", "examples/dynamics/flywheel.xml", "examples/dynamics/protocol.json", "examples/dynamics/encoder-traces.json", "examples/dynamics/make_traces.py"]

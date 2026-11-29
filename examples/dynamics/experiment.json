@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "environment": "simulation",
+  "question": "Does unexpected lag in a torque-driven joint come from excess viscous damping or reduced motor torque?",
+  "hypothesis": "A coast-down after a known initial spin distinguishes damping from reduced torque. Parameters fitted on a driven trace should predict other torque commands and the unpowered coast.",
+  "comparison": "Fit each fault hypothesis on the same driven encoder trace for each case. Score fixed fits and the nominal model on independent reversing and coast-down encoder traces. Include nominal, reduced-torque, and stationary controls.",
+  "stop": "Stop after the two holdouts and stationary control have been scored for each case. Require the expected diagnoses, a coast-down that distinguishes damping, and ambiguity at rest.",
+  "argv": ["{python}", "experiment.py"],
+  "inputs": ["experiment.py", "flywheel.xml", "protocol.json", "encoder-traces.json", "make_traces.py"],
+  "timeout_seconds": 20,
+  "max_attempts": 1,
+  "expect": {"metric": "failed_checks", "operator": "==", "threshold": 0}
+}

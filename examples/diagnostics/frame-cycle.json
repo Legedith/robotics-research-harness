@@ -1,0 +1,7 @@
+{
+  "transforms": [
+    {"parent": "map", "child": "base", "translation_m": [1, 0, 0], "quaternion_xyzw": [0, 0, 0.7071067811865476, 0.7071067811865476]},
+    {"parent": "base", "child": "camera", "translation_m": [0.25, 0, 0], "quaternion_xyzw": [0, 0, 0, 1]},
+    {"parent": "map", "child": "camera", "translation_m": [1.02, 0.25, 0], "quaternion_xyzw": [0, 0, -0.7071067811865476, -0.7071067811865476]}
+  ]
+}

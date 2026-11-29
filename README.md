@@ -1,0 +1,55 @@
+# Robotics Harness
+
+**Find what explains a robotics failure. Test it, review it, and leave enough evidence for someone else to pick up.**
+
+Robotics Harness gives your coding agent an investigation workspace, five specialist roles, offline diagnostics, a reproducible experiment runner, and an interactive evidence console. It works with one agent or a team, using local project records and your choice of simulator.
+
+![Evidence console showing matched mobile localization holdouts, observed metrics, attempt history, and verification status](docs/images/evidence-console.png)
+
+## Run an investigation in one command
+
+From this checkout with Python 3.11 or newer on Linux or macOS:
+
+```sh
+python3 -m robotics_harness demo ./mobile-lab --case mobile
+```
+
+Open `mobile-lab/evidence.html` in your browser. Two turning routes discriminate clock offset from translation error. A straight-motion control leaves the entire clock-offset range plausible. Try `--case contact` in another workspace for frame bias and outcome evidence, or install the dynamics extra for a headless MuJoCo bench.
+
+| Showcase | Question | Evidence |
+| --- | --- | --- |
+| [Mobile localization](examples/mobile/README.md) | Do timing, translation, or noise explain the disagreement? | Matched holdouts, an ambiguity control, and a four-pair study. |
+| [Contact replay](examples/contact/README.md) | Will more observations fix a frame bias? Which event proves the simulated outcome? | Held-out fiducials, repeat comparisons, and observer events with run and target identity. |
+| [MuJoCo dynamics](examples/dynamics/README.md) | Does flywheel lag come from joint drag or reduced motor torque? | Independent reference traces, fixed model fits, and an unpowered coast that discriminates the faults. |
+
+## Connect your coding agent
+
+Install the CLI in your environment, or prefix checkout commands with `python3 -m robotics_harness`.
+
+```sh
+uv tool install .
+robotics-harness setup ./your-workspace
+robotics-harness setup ./your-workspace --apply
+robotics-harness team profiles
+```
+
+`setup` previews the exact workspace files and their digests. Codex setup installs a project skill and five native roles for planning, experiment design, diagnosis, independent evidence review, and safety scoping. Use `--client generic` for the skill alone. The optional MCP server exposes typed read-only tools for a single project. [Installation and MCP](docs/integrations.md) · [Specialist workflow](docs/specialists.md)
+
+> Use the robotics harness on this project. The odometry and position fixes agree on straight segments and disagree during turns. Write down what would distinguish timestamp error from calibration error. Propose the cheapest controlled check, route the useful work, and bring me the verified observations and next unresolved question.
+
+## Bring your own problem
+
+| Start here | Use it to |
+| --- | --- |
+| `workflow` and `workflow frames` | Discover investigation recipes and the roles and checks they call for. |
+| `init` and `inspect` | Record the success criterion, inspect transform closure, and find timestamp defects or candidate stalls in offline logs. |
+| `prepare`, `run`, and `verify` | Freeze input bytes, run a reviewed adapter within its budget, and verify the result and its scope. |
+| `study` | Register baseline and candidate arms with matching seeds, resume bounded batches, and assess effect only with verified, comparable pairs. |
+| `team` and `note` | Route tasks with leases and evidence references, independently review claims, and supersede outdated conclusions. |
+| `report` | Open a self-contained audit of a project in the browser, with an explicit share-safe view. |
+
+[Operator guide](docs/operator-guide.md) · [Diagnostics and studies](docs/diagnostics-and-studies.md) · [Evidence console](docs/evidence-console.md) · [Architecture](docs/architecture.md) · [Comparison with REA](docs/comparison.md)
+
+Execution covers reviewed offline and simulation adapters with OS-limited permissions. Hardware evidence can be recorded with its source and operator attestation. Physical actuation and safety authority remain with the operator's system. See the [validation record](docs/validation-v1.md) for measured coverage and open items.
+
+All example inputs are synthetic. Keep your own project records, hardware traces, and operator evidence in an access-controlled workspace.

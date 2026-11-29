@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "environment": "offline",
+  "question": "Can more observations resolve a biased coordinate frame, and what evidence establishes contact success?",
+  "hypothesis": "An independently checked frame transform reduces held-out target error, and a run-matched observer event distinguishes contact success from a completed script.",
+  "comparison": "Compare eight and sixty-four observations, a nominal fixture prior, and an independently registered frame on the same seeded holdout targets. Replay observer cases with identical script completion status.",
+  "stop": "Finish after scoring all holdout targets and all event cases. Report a failed check if frame registration or event identification disagrees with the synthetic ground truth.",
+  "argv": ["{python}", "experiment.py"],
+  "inputs": ["experiment.py"],
+  "timeout_seconds": 10,
+  "max_attempts": 1,
+  "expect": {"metric": "failed_checks", "operator": "==", "threshold": 0}
+}

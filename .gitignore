@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+.venv/
+build/
+dist/
+.harness/
+.pytest_cache/
+
+# Local investigations created by the quick starts
+/mobile-lab/
+/paired-lab/
