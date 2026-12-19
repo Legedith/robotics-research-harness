@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "environment": "offline",
+  "question": "Does the pinned Core tree expose the expected API sources and can the inspector separate Executive completion from insertion?",
+  "hypothesis": "All seven paths exist and only operationState supplies the reported operation state.",
+  "comparison": "Compare successful, failed, loaded and missing-state metadata with synthetic controls.",
+  "stop": "Inspect one source index and the fixed replay cases without connecting to a workcell.",
+  "argv": ["{python}", "inspect_core.py"],
+  "inputs": ["inspect_core.py", "tree.json", "host.json", "cases.json"],
+  "timeout_seconds": 10,
+  "max_attempts": 1,
+  "expect": {"metric": "failed_checks", "operator": "==", "threshold": 0}
+}

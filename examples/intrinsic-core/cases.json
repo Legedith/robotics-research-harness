@@ -1,0 +1,8 @@
+[
+  [{"operationState":"ACCEPTED"}, "ACCEPTED"],
+  [{"operationState":"RUNNING"}, "RUNNING"],
+  [{"operationState":"SUCCEEDED","simulationMode":"SIMULATION_MODE_REALITY"}, "SUCCEEDED"],
+  [{"operationState":"FAILED","behaviorTreeState":"SUCCEEDED"}, "FAILED"],
+  [{"behaviorTreeState":"SUCCEEDED"}, "UNKNOWN"],
+  [{"operationState":"FUTURE_STATE"}, "UNKNOWN"]
+]
