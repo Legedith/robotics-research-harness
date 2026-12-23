@@ -21,7 +21,9 @@ class CoreTest(unittest.TestCase):
         children = tree.f2.f1.f1
         children.add().f3.f3.f1 = "example.move"
         children.add().f9.f5.f3.f3.f1 = "example.recover"
-        children.add().f3.f5.SetInParent()
+        for _ in range(2):
+            children.add().f3.f5.f1.f1 = 'import nonexistent\nfrom demo import tool\nraise RuntimeError("PRIVATE")'
+        children.add().f3.f5.f1.f1 = "not valid python!"
         self.path.write_bytes(tree.SerializeToString())
         snapshot = self.path.with_name("snapshot.json")
         snapshot.write_text(json.dumps({"inventory": {
@@ -29,7 +31,11 @@ class CoreTest(unittest.TestCase):
         report, code = self.check("--process", str(self.path), "--snapshot", str(snapshot))
         self.assertEqual(code, 1)
         self.assertEqual(report["missing_skills"], ["example.recover"])
-        self.assertEqual(report["process"]["opaque_code_tasks"], 1)
+        self.assertEqual(report["process"]["opaque_code_tasks"], 3)
+        self.assertEqual(report["process"]["python"], {
+            "body_count": 3, "unique_bodies": 2, "unparsed_unique_bodies": 1,
+            "static_imports": ["demo", "nonexistent"]})
+        self.assertNotIn("PRIVATE", json.dumps(report))
         self.path.write_bytes(b"")
         self.assertEqual(self.check("--process", str(self.path))[1], 2)
 

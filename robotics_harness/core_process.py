@@ -1,8 +1,10 @@
 """Read only the call edges in a serialized Core BehaviorTree, not its payloads."""
 
+import ast
 from collections import Counter
 from hashlib import sha256
 import re
+from textwrap import dedent
 
 
 # Projection of executive/proto/{behavior_tree,behavior_call}.proto, Core
@@ -24,7 +26,7 @@ EDGES = {
     "Subtree": {11: "Tree"},
     "Task": {3: "Call", 5: "Code"},
     "Call": {1: "string"},
-    "Code": {}, "Leaf": {},
+    "Code": {1: "Python"}, "Python": {1: "string"}, "Leaf": {},
 }
 
 
@@ -62,12 +64,37 @@ def inspect(path):
         raise ValueError("Cannot decode BehaviorTree") from None
     counts = Counter()
     calls = Counter()
+    bodies = Counter()
+    imports = set()
+    unparsed = 0
     stack = [tree]
     while stack:
         msg = stack.pop()
         name = msg.DESCRIPTOR.name
         counts[name] += 1
         fields = msg.ListFields()
+        if name == "Python":
+            body = msg.f1
+            if not body.strip():
+                continue
+            digest = sha256(body.encode()).hexdigest()
+            bodies[digest] += 1
+            if bodies[digest] > 1:
+                continue
+            # Treat code as data. Do not import modules or evaluate expressions.
+            try:
+                if len(body) > 128_000:
+                    raise ValueError("body too large")
+                syntax = ast.parse(dedent(body))
+            except (ValueError, SyntaxError, RecursionError):
+                unparsed += 1
+                continue
+            for node in ast.walk(syntax):
+                if isinstance(node, ast.Import):
+                    imports.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom):
+                    imports.add("." * node.level + (node.module or ""))
+            continue
         if name == "Call":
             if not re.fullmatch(r"[A-Za-z0-9_.-]{1,256}", msg.f1):
                 raise ValueError("Missing or invalid skill ID")
@@ -79,4 +106,6 @@ def inspect(path):
             stack.extend(value if EDGES[name][field.number].startswith("*") else [value])
     return {"sha256": sha256(data).hexdigest(), "nodes": counts["Node"],
             "skill_calls": dict(sorted(calls.items())), "opaque_code_tasks": counts["Code"],
-            "scope": "Static call sites, not execution counts. Parameters and code not inspected."}
+            "python": {"body_count": sum(bodies.values()), "unique_bodies": len(bodies),
+                       "unparsed_unique_bodies": unparsed, "static_imports": sorted(imports)},
+            "scope": "Static call sites and imports only. Parameters, dynamic dependencies and behavior unverified."}

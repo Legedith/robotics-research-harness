@@ -35,7 +35,9 @@ python3 -m robotics_harness core --snapshot inventory.json --process private.bin
 Install the optional `.[core]` extra in a dedicated environment for binary
 inspection. Input is a serialized BehaviorTree, not a process asset bundle.
 Static call sites include alternatives and recovery branches; one loop body
-counts once. Embedded code, resources, parameter compatibility, dynamic calls
+counts once. Identical Python bodies are grouped by exact content, never run.
+Static import names are reported, not checked for availability. Review every
+call site's parameters even when bodies match. Embedded code, resources, parameter compatibility, dynamic calls
 and runtime-selected paths require separate review. IDs are not version checks.
 Do not publish snapshots, exports or private skill names without approval.
 
