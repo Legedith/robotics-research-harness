@@ -1,0 +1,7 @@
+{
+  "inventory": {
+    "context": "synthetic",
+    "services": {"executive": "sleep_flag", "gzserver": "sleep_flag"},
+    "skills": []
+  }
+}

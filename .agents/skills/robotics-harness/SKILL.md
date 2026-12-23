@@ -1,9 +1,18 @@
 ---
 name: robotics-harness
-description: Investigate robotics failures, plan controlled experiments, and review evidence from offline or simulation projects. Use for frame and timing disagreements, replay and liveness, simulation model calibration, and artifact or deployment evidence review.
+description: Investigate Intrinsic Core solutions, Flowstate process dependencies, simulation failures, frame and timing disagreements, replay, liveness and deployment evidence.
 ---
 
 # Robotics investigations
+
+For Intrinsic Core, start with `workflow core`. Read the pinned Core AGENTS.md
+and native skill for the task. Inspect literal defaults with `core --build BUILD
+--target NAME`. For a private Flowstate tree use `core --process FILE` with the
+core extra. Only on an authorized lab host, use `core --live CONTEXT --require ID`.
+Use `--snapshot FILE` for offline comparisons. Exit 1 means findings, 2 means
+the probe failed. Resolve sleeping services and missing skills before tuning.
+Never treat defaults, registry matches or Ready pods as permission to deploy
+or move. Verify actual simulation mode and measure task outcome independently.
 
 Use `robotics-harness` from an installed environment, or `python3 -m robotics_harness` from the checkout. Run `doctor` and `workflow` to discover available tools and investigation guides. Start a new project with `init` and a measurable success criterion. Resume with `status PROJECT`, `team status PROJECT`, and `verify PROJECT RUN_ID` for evidence that matters to the next decision.
 

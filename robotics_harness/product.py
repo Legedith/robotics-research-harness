@@ -16,6 +16,17 @@ from .team import profiles
 
 
 WORKFLOWS = {
+    "core": {
+        "title": "Diagnose an Intrinsic Core simulation before motion",
+        "question": "Are the intended solution, services and required skills present?",
+        "roles": ["plan", "diagnosis", "review"],
+        "steps": ["Read the pinned Core AGENTS.md and the relevant native skills.",
+                  "Inspect --build and --target with core. Use --live only on an authorized lab host.",
+                  "Compare the registry against required skill IDs. Resolve sleep flags before motion.",
+                  "Verify actual simulation mode, frames and scene independently. Record a joint baseline.",
+                  "Compare measured motion and task outcome separately from Executive status."],
+        "review": "A declared sim default, Ready pods or Executive success do not prove simulation or motion.",
+    },
     "frames": {
         "title": "Resolve a frame or calibration disagreement",
         "question": "Which transform or prior explains a consistent residual?",
