@@ -1,6 +1,7 @@
 import argparse
 import importlib.util
 import json
+import runpy
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +11,32 @@ from robotics_harness import core, product
 
 
 class CoreTest(unittest.TestCase):
+    def test_registered_action_is_not_enough(self):
+        product.export_core_lab(self.path)
+        probe = self.path / "examples/intrinsic-core/controller_probe.py"
+        assess = runpy.run_path(str(probe))["assess"]
+        slots = {"arm": [1, 2], "ft_sensor": [3]}
+        parts = {"arm": [1], "ft_sensor": [3]}
+        report = assess(slots, parts, list(parts))
+        self.assertEqual(report["missing_features"]["arm"], [2])
+        self.assertFalse(report["interfaces_match"])
+        self.assertFalse(assess(slots, slots, ["ft_sensor"])["interfaces_match"])
+        self.assertTrue(assess(slots, slots, list(parts))["interfaces_match"])
+
+    def test_contact_controls_require_both_outcomes(self):
+        product.export_core_lab(self.path)
+        probe = self.path / "examples/intrinsic-core/contact_probe.py"
+        check = runpy.run_path(str(probe))["check"]
+        positions = dict(socket_aligned=[1.8, .6, .4], socket_offset=[1.8, -.6, .4],
+                         pin_aligned=[1.8, .6, .42], pin_offset=[1.84, -.6, .45])
+        self.assertTrue(check(positions))
+        for key in positions:
+            self.assertFalse(check({k: v for k, v in positions.items() if k != key}))
+        for z in (.42, .49, float("nan")):
+            self.assertFalse(check(dict(positions, pin_offset=[1.84, -.6, z])))
+        self.assertFalse(check(dict(positions, pin_aligned=[1.8, .6, .45])))
+        self.assertFalse(check(dict(positions, pin_offset=[1.8, -.6, .45])))
+
     def test_starter_kit_never_overwrites(self):
         result = product.export_core_lab(self.path)
         self.assertFalse(result["deployed"])

@@ -171,7 +171,8 @@ def export_core_lab(target):
     checkout = Path(__file__).resolve().parent.parent
     share = Path("share/robotics-harness")
     paths = [Path("examples/intrinsic-core") / name for name in
-             ("BUILD.probe", "joint_probe.py", "world_sim.bazel", "sleeping.json")]
+             ("BUILD.probe", "joint_probe.py", "contact_probe.py", "controller_probe.py",
+              "world_sim.bazel", "sleeping.json")]
     paths.append(Path("docs/intrinsic-core.md"))
     for root in (checkout, checkout / share, Path(sysconfig.get_path("data")) / share):
         if all((root / p).is_file() for p in paths):

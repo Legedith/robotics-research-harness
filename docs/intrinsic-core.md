@@ -154,6 +154,67 @@ the spawner service actually created the object in simulation independently
 of Object World. The pinned create_object implementation can skip spawning
 when the service interface is absent.
 
+## Check collision geometry in a disposable Core simulation
+
+Use only a dedicated, idle lab_world_sim. This gravity test creates four
+collision-only models outside the arm workspace. It bypasses the planner
+and does not update the planning world. Never use this for a shared scene.
+No robot motion, deployment, reset or skill execution is part of the probe.
+
+In the guest, verify the current context, simulator identity and active
+spawner port. The latter is internal and can differ from the source default.
+For the pinned lab the two loopback forwards in separate terminals were:
+
+```bash
+kubectl logs -n app-resources rs-gazebo-simulator-0 | grep 'Starting spawner service'
+kubectl -n app-intrinsic-base port-forward service/world2 24851:8080
+kubectl -n app-resources port-forward pod/rs-gazebo-simulator-0 24852:12395
+```
+
+Run on the same machine as the forwards. Set CORE to the absolute pinned
+Core source root (including intrinsic_sdk and intrinsic_apis), and KIT to
+the exported lab root. Use trusted, version-matched proto sources only.
+
+```bash
+export PYTHONPATH="$CORE:$CORE/intrinsic_sdk:$CORE/intrinsic_apis"
+probe="$KIT/examples/intrinsic-core/contact_probe.py"
+uv run --with grpcio-tools --with googleapis-common-protos python "$probe" --spawn-in-disposable-sim
+uv run --with grpcio-tools --with googleapis-common-protos python "$probe"
+```
+
+The second command only reads sim_world and needs only the world forward.
+The first refuses any starting inventory other than root and ur_module.
+On partial failure, inspect simulator logs before resetting the disposable
+simulation using Core; do not blindly retry. Reset after testing and stop
+the forwards. Do not expose either service externally.
+
+A 20 mm wide pin drops into a 32 mm opening. A second pin starts 40 mm
+off center and rests on the rim. Three position reads must match both
+pins and sockets within 1 mm (pin centers at 420 and 450 mm). These reads
+can repeat cached positions; they do not establish clock health. A translated
+primitive can trigger mesh conversion and the offset control can fall away.
+Keep translation on the outer geometry instead. This checks geometry, not
+connector insertion, a latch, contact forces or a successful controller.
+
+## Check the controller before porting a policy
+
+Using the same pinned proto paths and KIT above, forward ICON in a separate
+terminal and run this read-only check. No session is opened and no action runs.
+
+```bash
+kubectl -n app-resources port-forward pod/rs-icon-0 24854:9090
+uv run --with grpcio-tools --with googleapis-common-protos python "$KIT/examples/intrinsic-core/controller_probe.py"
+```
+
+Inspect the specific action, not only the exit status. Zero means advancing
+arm and sensor clocks, finite wrench data and at least one matching arm action.
+An absent action is not available. The probe assumes slot names match part
+names in this lab. ICON's candidate list alone does not check each slot.
+In the tested lab, impedance lacked FEATURE_INTERFACE_DYNAMICS on the arm;
+admittance and force primitive matched their required interfaces. This does
+not validate frame conventions, force signs, taring, limits or control behavior.
+Do not substitute one controller for another based on registration alone.
+
 ## Development plan
 
 Goal: take a developer from an unfamiliar Core checkout to a verified simulated
