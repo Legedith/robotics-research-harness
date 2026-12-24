@@ -11,6 +11,32 @@ from robotics_harness import core, product
 
 
 class CoreTest(unittest.TestCase):
+    def test_recorded_contact_and_negative_controls(self):
+        product.export_core_lab(self.path)
+        lab = self.path / "examples/intrinsic-core"
+        free, pad = lab / "free.json", lab / "pad.json"
+        result, code = self.check("--contact-pair", str(free), str(pad))
+        self.assertEqual(code, 0)
+        self.assertAlmostEqual(result["contact"]["depth_difference_mm"], .94, places=2)
+        self.assertEqual(result["task_outcome"], "unverified")
+        self.assertFalse(result["motion_authorized"])
+        for other in ((free, free), (pad, free)):
+            self.assertEqual(self.check("--contact-pair", *map(str, other))[1], 1)
+        rows = json.loads(pad.read_text())
+        for row in rows:
+            row[6] = -3.56
+        rows[-1][6] = 80
+        pad.write_text(json.dumps(rows))
+        self.assertEqual(self.check("--contact-pair", str(free), str(pad))[1], 1)
+        for row in rows:
+            row[6] = -2
+            row[3] += .001
+        pad.write_text(json.dumps(rows))
+        self.assertEqual(self.check("--contact-pair", str(free), str(pad))[1], 1)
+        rows[1][0] = rows[0][0]
+        pad.write_text(json.dumps(rows))
+        self.assertEqual(self.check("--contact-pair", str(free), str(pad))[1], 2)
+
     def test_registered_action_is_not_enough(self):
         product.export_core_lab(self.path)
         probe = self.path / "examples/intrinsic-core/controller_probe.py"

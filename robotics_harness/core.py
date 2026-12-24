@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
+from statistics import median
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -167,7 +168,46 @@ def compare_contracts(process, contracts):
     return differences
 
 
+def contact_pair(free, pad):
+    """Contrast the lab's paired admittance recordings, not arbitrary assembly tasks."""
+    def summarize(rows):
+        if not isinstance(rows, list) or len(rows) < 20:
+            raise ValueError("Need at least 20 samples per trial")
+        for row in rows:
+            if (not isinstance(row, list) or len(row) != 7 or type(row[0]) is not int
+                    or row[0] < 0 or not all(type(v) in (float, int) and abs(v) < 1e9 for v in row[1:])):
+                raise ValueError("Expected [icon_ns, x_m, y_m, z_m, fx_N, fy_N, fz_N]")
+        if any(not 0 < b[0] - a[0] <= 100_000_000 for a, b in zip(rows, rows[1:])):
+            raise ValueError("Stale, reversed or discontinuous ICON timestamps")
+        end = rows[-1][0]
+        if not 1_200_000_000 <= end - rows[0][0] <= 2_000_000_000:
+            raise ValueError("Expected a complete 1.2 to 2 second lab trial")
+        tail = [r for r in rows if end - r[0] <= 400_000_000]
+        zs = [r[3] for r in tail]
+        return {"descent_mm": 1000 * (rows[0][3] - median(zs)),
+                "tail_span_mm": 1000 * (max(zs) - min(zs)),
+                "tail_sensor_z_n": median(r[6] for r in tail),
+                "max_xy_mm": 1000 * max(math.dist(r[1:3], rows[0][1:3]) for r in rows)}
+
+    a, b = summarize(free), summarize(pad)
+    delta = a["descent_mm"] - b["descent_mm"]
+    reaction = b["tail_sensor_z_n"] - a["tail_sensor_z_n"]
+    issues = []
+    if math.dist(free[0][1:4], pad[0][1:4]) > .00025:
+        issues.append("Starting positions differ; reset alone may not restore the arm")
+    if any(r["max_xy_mm"] > .5 or r["tail_span_mm"] > .1 for r in (a, b)):
+        issues.append("Lateral drift or unsettled depth; inspect the fixture and trace")
+    if not (b["descent_mm"] > 0 and delta > .5):
+        issues.append("No clear depth contrast; check for repeated traces or absent collision")
+    if reaction <= .5:
+        issues.append("No sustained sensor Z contrast; check frame, bias and contact")
+    return {"free": a, "pad": b, "depth_difference_mm": delta,
+            "sensor_z_difference_n": reaction, "contrast_matched": not issues}, issues
+
+
 def options(parser):
+    parser.add_argument("--contact-pair", nargs=2, type=Path, metavar=("FREE", "PAD"),
+                        help="compare recorded lab admittance trials offline")
     parser.add_argument("--paths", action="store_true", help="include structural task paths, not execution order")
     parser.add_argument("--contracts", type=Path, help="compare --process with a saved SDK inventory")
     parser.add_argument("--wrist-trace", type=Path, help="replay the minimal_sim joint probe JSONL")
@@ -188,6 +228,14 @@ def dispatch(args):
     report = {"runtime_mode": "unverified", "task_outcome": "unverified",
               "motion_authorized": False, "issues": []}
     try:
+        if args.contact_pair:
+            if (args.wrist_trace or args.live or args.snapshot or args.process or args.build
+                    or args.target or args.require or args.contracts or args.paths):
+                raise ValueError("Replay the contact pair separately")
+            report["source"] = "contact_replay"
+            report["contact"], report["issues"] = contact_pair(
+                *(json.loads(path.read_text()) for path in args.contact_pair))
+            return report, int(bool(report["issues"]))
         if args.wrist_trace:
             if args.live or args.snapshot or args.process or args.build or args.target or args.require or args.contracts or args.paths:
                 raise ValueError("Replay --wrist-trace separately from the inventory")

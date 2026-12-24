@@ -21,6 +21,9 @@ trace and the inventory separately in the private investigation workspace.
 Use the exported core-lab controller_probe.py to check individual ICON slots
 before selecting an action. Check geometry with contact_probe.py only in a
 disposable sim. Its gravity controls do not prove robot insertion.
+For the recorded admittance exercise run `core --contact-pair FREE PAD`,
+then repeat with FREE twice. Report measured travel, sustained sensor Z
+contrast and limitations. Neither replay commands a robot.
 
 Use `robotics-harness` from an installed environment, or `python3 -m robotics_harness` from the checkout. Run `doctor` and `workflow` to discover available tools and investigation guides. Start a new project with `init` and a measurable success criterion. Resume with `status PROJECT`, `team status PROJECT`, and `verify PROJECT RUN_ID` for evidence that matters to the next decision.
 

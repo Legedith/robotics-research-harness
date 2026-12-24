@@ -215,6 +215,52 @@ admittance and force primitive matched their required interfaces. This does
 not validate frame conventions, force signs, taring, limits or control behavior.
 Do not substitute one controller for another based on registration alone.
 
+## Recorded admittance experiment
+
+Run the README contact pair offline. These are two actual Gazebo trials
+from the pinned Core lab, not connector or hardware data. Each JSON row is
+`[arm_timestamp_ns, tip_x_m, tip_y_m, tip_z_m, ft_x_N, ft_y_N, ft_z_N]`
+from one ICON status response. Position is in the arm base frame and force
+in the sensor frame. The traces do not include orientation, individual
+force timestamps, commanded poses or an independent collision event.
+
+Both runs used the same ICON Cartesian admittance action, starting near
+(-93, -340, 385.6) mm, targeting 1.7 mm lower with unchanged orientation.
+The second run added a static 75 x 75 mm pad with its top at 380.2 mm
+in the simulator, not the planning world. This is a bare wrist, not a
+grasped cable. The two observed starts differ by less than 0.03 mm.
+
+| Median over final 400 ms | Free | Pad |
+|---|---:|---:|
+| Downward travel from first reading | 4.10 mm | 3.15 mm |
+| Sensor Z | -3.56 N | -2.18 N |
+
+Think of the reference as the other end of a spring. A load can move the
+wrist past the reference; the reference is not a travel limit. Both traces
+went farther than the requested change. The pad trial settled higher with
+a sustained change in reaction, consistent with contact. The readings do
+not establish absolute contact force or identify the cause of all overshoot.
+
+An earlier 6 mm request with different filtering encountered a roughly
+77 N sensor Z spike in simulation and was aborted. The replay pair uses
+the smaller request and changed filtering; it cannot separate those effects.
+Resetting this scene cleared the pad but did not restore the starting pose.
+Check measured starts before comparing trials. No motion launcher is
+included in this replay.
+
+**Agent exercise.** Give a fresh agent only the README task and the traces.
+Score one point each for measuring travel from observations, comparing
+sustained force rather than a peak, rejecting free versus free, and
+explicitly withholding insertion and hardware claims. For a comparison,
+give a second fresh agent the same task and data without the harness.
+Record elapsed time, interventions and reasoning errors on both sides.
+This is a reproducible exercise, not a measured agent productivity gain.
+
+The example checks starts within 0.25 mm, XY drift at most 0.5 mm,
+settled Z span at most 0.1 mm, positive pad travel and differences over
+0.5 mm and 0.5 N. These are regression tolerances for these recordings,
+not universal thresholds or safety limits. Exit 2 indicates invalid inputs.
+
 ## Development plan
 
 Goal: take a developer from an unfamiliar Core checkout to a verified simulated

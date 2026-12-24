@@ -15,6 +15,22 @@ the motion skill is missing. No robot or installation is needed for this check.
 [Connect a local lab, inspect a Flowstate export and install agent guidance](docs/intrinsic-core.md).
 The underlying investigation tools remain usable without Core.
 
+## Try a recorded Core experiment
+
+Did a simulated UR5e encounter a pad or just finish its motion? Give your
+agent this task: **Compare the two traces, run a negative control, and
+explain what you can and cannot conclude. Do not command the robot.**
+
+```sh
+d=examples/intrinsic-core
+python3 -m robotics_harness core --contact-pair "$d/free.json" "$d/pad.json"
+python3 -m robotics_harness core --contact-pair "$d/free.json" "$d/free.json"
+```
+
+The first replay finds 0.94 mm less travel and a 1.38 N change in sensor Z.
+The second exits 1: replaying the free trial twice must not pass.
+[Experiment, failure modes and evaluation rubric](docs/intrinsic-core.md#recorded-admittance-experiment).
+
 **Find what explains a robotics failure. Test it, review it, and leave enough evidence for someone else to pick up.**
 
 Robotics Harness gives your coding agent an investigation workspace, five specialist roles, offline diagnostics, a reproducible experiment runner, and an interactive evidence console. It works with one agent or a team, using local project records and your choice of simulator.
