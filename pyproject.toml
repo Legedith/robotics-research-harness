@@ -27,6 +27,8 @@ packages = ["robotics_harness"]
 robotics_harness = ["resources/skill/SKILL.md", "resources/profiles/*.toml", "resources/report/*"]
 
 [tool.setuptools.data-files]
+"share/robotics-harness/examples/intrinsic-core" = ["examples/intrinsic-core/BUILD.probe", "examples/intrinsic-core/joint_probe.py", "examples/intrinsic-core/world_sim.bazel", "examples/intrinsic-core/sleeping.json"]
+"share/robotics-harness/docs" = ["docs/intrinsic-core.md"]
 "share/robotics-harness/examples/contact" = ["examples/contact/experiment.json", "examples/contact/experiment.py"]
 "share/robotics-harness/examples/mobile" = ["examples/mobile/experiment.json", "examples/mobile/experiment.py", "examples/mobile/study.json"]
 "share/robotics-harness/examples/dynamics" = ["examples/dynamics/experiment.json", "examples/dynamics/experiment.py", "examples/dynamics/flywheel.xml", "examples/dynamics/protocol.json", "examples/dynamics/encoder-traces.json", "examples/dynamics/make_traces.py"]

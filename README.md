@@ -6,10 +6,11 @@ verify measured results separately from deployment and Executive status.
 
 ```sh
 python3 -m robotics_harness workflow core
+python3 -m robotics_harness core-lab ./my-core-lab
 python3 -m robotics_harness core --snapshot examples/intrinsic-core/sleeping.json --require ai.intrinsic.move_robot
 ```
 
-The second command intentionally exits **1**: both services are sleeping and
+The final command intentionally exits **1**: both services are sleeping and
 the motion skill is missing. No robot or installation is needed for this check.
 [Connect a local lab, inspect a Flowstate export and install agent guidance](docs/intrinsic-core.md).
 The underlying investigation tools remain usable without Core.

@@ -13,6 +13,11 @@ Use `--snapshot FILE` for offline comparisons. Exit 1 means findings, 2 means
 the probe failed. Resolve sleeping services and missing skills before tuning.
 Never treat defaults, registry matches or Ready pods as permission to deploy
 or move. Verify actual simulation mode and measure task outcome independently.
+Compare a saved lab SDK inventory via `core --process FILE --contracts JSON`.
+Matching type and slot names do not validate bindings or simulator effects.
+For the documented UR5e lab use `core --wrist-trace FILE` to replay ICON and
+Object World samples. Do not infer assembly from that motion. Preserve the
+trace and the inventory separately in the private investigation workspace.
 
 Use `robotics-harness` from an installed environment, or `python3 -m robotics_harness` from the checkout. Run `doctor` and `workflow` to discover available tools and investigation guides. Start a new project with `init` and a measurable success criterion. Resume with `status PROJECT`, `team status PROJECT`, and `verify PROJECT RUN_ID` for evidence that matters to the next decision.
 

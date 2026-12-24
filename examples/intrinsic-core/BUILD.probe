@@ -1,0 +1,13 @@
+load("@intrinsic-core//bazel:python.bzl", "py_binary")
+
+py_binary(
+    name = "joint_probe",
+    srcs = ["joint_probe.py"],
+    deps = [
+        "@intrinsic-core//intrinsic_control/intrinsic/icon/python:icon",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/util/grpc:connection",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:behavior_tree",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/solutions:deployments",
+        "@intrinsic-core//intrinsic_sdk/intrinsic/world/python:object_world_resources",
+    ],
+)

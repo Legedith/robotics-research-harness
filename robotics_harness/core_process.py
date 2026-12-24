@@ -1,7 +1,7 @@
 """Read only the call edges in a serialized Core BehaviorTree, not its payloads."""
 
 import ast
-from collections import Counter
+from collections import Counter, defaultdict
 from hashlib import sha256
 import re
 from textwrap import dedent
@@ -25,7 +25,11 @@ EDGES = {
     "Retry": {1: "Node", 5: "Node"},
     "Subtree": {11: "Tree"},
     "Task": {3: "Call", 5: "Code"},
-    "Call": {1: "string"},
+    "Call": {1: "string", 3: "Parameters", 4: "*Assignment", 5: "*Resource"},
+    "Parameters": {1: "string"},
+    "Assignment": {},
+    "Resource": {1: "string", 2: "Binding"},
+    "Binding": {1: "string", 2: "string"},
     "Code": {1: "Python"}, "Python": {1: "string"}, "Leaf": {},
 }
 
@@ -48,7 +52,12 @@ def tree_type():
     return message_factory.GetMessageClass(schema.message_types_by_name["Tree"])
 
 
-def inspect(path):
+NODE_KINDS = {1: "sequence", 2: "parallel", 3: "task", 4: "fail", 5: "selector",
+              6: "fallback", 7: "branch", 8: "loop", 9: "retry", 11: "subtree",
+              12: "decorators", 18: "data", 19: "debug"}
+
+
+def inspect(path, include_paths=False):
     try:
         from google.protobuf.message import DecodeError
     except ImportError:
@@ -64,12 +73,14 @@ def inspect(path):
         raise ValueError("Cannot decode BehaviorTree") from None
     counts = Counter()
     calls = Counter()
+    signatures = defaultdict(Counter)
     bodies = Counter()
     imports = set()
     unparsed = 0
-    stack = [tree]
+    sites = []
+    stack = [(tree, "root")]
     while stack:
-        msg = stack.pop()
+        msg, location = stack.pop()
         name = msg.DESCRIPTOR.name
         counts[name] += 1
         fields = msg.ListFields()
@@ -99,12 +110,37 @@ def inspect(path):
             if not re.fullmatch(r"[A-Za-z0-9_.-]{1,256}", msg.f1):
                 raise ValueError("Missing or invalid skill ID")
             calls[msg.f1] += 1
+            if include_paths:
+                sites.append({"skill": msg.f1, "path": location})
+            # Keep slot names and binding kinds, never handles, expressions or parameter values.
+            parameter = msg.f3.f1.rsplit("/", 1)[-1]
+            if parameter and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]{0,511}", parameter):
+                raise ValueError("Invalid parameter type")
+            slots = []
+            for item in msg.f5:
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,256}", item.f1):
+                    raise ValueError("Invalid resource slot")
+                kind = "handle" if item.f2.f1 else "reference" if item.f2.f2 else "unknown"
+                slots.append((item.f1, kind))
+            signatures[msg.f1][parameter, tuple(sorted(slots)), bool(msg.f4)] += 1
             continue
         if name in ("Tree", "Task", "Node") and sum(f.number != 12 for f, _ in fields) != 1:
             raise ValueError("Missing or ambiguous tree, node or task type")
-        for field, value in fields:
-            stack.extend(value if EDGES[name][field.number].startswith("*") else [value])
+        for field, value in reversed(fields):
+            target = EDGES[name][field.number]
+            label = NODE_KINDS[field.number] if name == "Node" else f"{name}.{field.number}"
+            if target.startswith("*"):
+                for i in reversed(range(len(value))):
+                    stack.append((value[i], f"{location}/{label}[{i}]"))
+            else:
+                stack.append((value, f"{location}/{label}"))
     return {"sha256": sha256(data).hexdigest(), "nodes": counts["Node"],
+            **({"call_sites": sites} if include_paths else {}),
+            "signatures": {skill: [
+                {"parameter_type": param or None, "slots": dict(slots),
+                 "has_assignments": dynamic, "count": count}
+                for (param, slots, dynamic), count in sorted(variants.items())]
+                for skill, variants in sorted(signatures.items())},
             "skill_calls": dict(sorted(calls.items())), "opaque_code_tasks": counts["Code"],
             "python": {"body_count": sum(bodies.values()), "unique_bodies": len(bodies),
                        "unparsed_unique_bodies": unparsed, "static_imports": sorted(imports)},

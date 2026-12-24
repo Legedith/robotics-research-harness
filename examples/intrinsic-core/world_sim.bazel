@@ -1,0 +1,17 @@
+# Append once to the root BUILD in the pinned OMTS checkout.
+# Reuses that checkout's instances and its intrinsic_solution load.
+intrinsic_solution(
+    name = "lab_world_sim",
+    default_operation_mode = "sim",
+    assets = [
+        "@intrinsic-core//intrinsic/simulation/gazebo/asset:gazebo_simulator_type",
+        "@intrinsic-core//intrinsic_control/intrinsic/icon/machines/common:generic_icon_mainloop_type",
+        "@intrinsic-core//intrinsic_control/intrinsic/icon/hardware_modules/universal_robots:ur5e_hardware_module_core",
+        "@intrinsic-core//intrinsic_motion_planning/intrinsic/motion_planning/service:motion_planner_service_asset",
+        "@intrinsic-core//incode/motion_planning/skills:move_robot_skill",
+        "@intrinsic-core//intrinsic/world/skills/create_object:create_object_skill",
+        "@intrinsic-core//intrinsic/skills/apps:update_world_skill",
+    ],
+    instances = [":gazebo_simulator", ":icon", ":ur_module", ":motion_planner_service"],
+    object_world_updates = ["//configs:omts/ur_module.limits.updates.pbtxt"],
+)

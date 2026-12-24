@@ -166,6 +166,28 @@ def setup(root, client, apply):
             "files": [record for record, _, _ in descriptors], "mcp_stdio": stdio_settings(root)}
 
 
+def export_core_lab(target):
+    """Copy an inert starter kit; never modify or deploy a workcell."""
+    checkout = Path(__file__).resolve().parent.parent
+    share = Path("share/robotics-harness")
+    paths = [Path("examples/intrinsic-core") / name for name in
+             ("BUILD.probe", "joint_probe.py", "world_sim.bazel", "sleeping.json")]
+    paths.append(Path("docs/intrinsic-core.md"))
+    for root in (checkout, checkout / share, Path(sysconfig.get_path("data")) / share):
+        if all((root / p).is_file() for p in paths):
+            break
+    else:
+        raise HarnessError("Core lab unavailable. Reinstall the complete wheel.")
+    target.mkdir(mode=0o700)
+    for path in paths:
+        destination = target / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with destination.open("xb") as output:
+            output.write((root / path).read_bytes())
+    return {"target": str(target.resolve()), "files": list(map(str, paths)),
+            "guide": str(target / paths[-1]), "deployed": False}
+
+
 def demo_spec(case):
     checkout = Path(__file__).resolve().parent.parent
     share = Path("share/robotics-harness/examples")
@@ -211,6 +233,8 @@ def demo(root, case, output):
 
 
 def register(commands):
+    lab = commands.add_parser("core-lab", help="export the Core simulation kit into a new directory")
+    lab.add_argument("target", type=Path)
     configure = commands.add_parser("setup", help="preview or install workspace-local agent support")
     configure.add_argument("target", type=Path, nargs="?", default=Path.cwd())
     configure.add_argument("--client", choices=("codex", "claude", "generic"), default="codex")

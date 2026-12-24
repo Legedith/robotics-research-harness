@@ -65,6 +65,8 @@ def interrupted(_signal, _frame):
 
 
 def dispatch(args):
+    if args.command == "core-lab":
+        return product.export_core_lab(args.target), 0
     if args.command == "core":
         return core.dispatch(args)
     if args.command == "doctor":

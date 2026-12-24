@@ -6,10 +6,53 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from robotics_harness import core
+from robotics_harness import core, product
 
 
 class CoreTest(unittest.TestCase):
+    def test_starter_kit_never_overwrites(self):
+        result = product.export_core_lab(self.path)
+        self.assertFalse(result["deployed"])
+        self.assertTrue(Path(result["guide"]).is_file())
+        lab = self.path / "examples/intrinsic-core"
+        self.assertEqual(core.solutions(lab / "world_sim.bazel"), {"lab_world_sim": "sim"})
+        with self.assertRaises(FileExistsError):
+            product.export_core_lab(self.path)
+
+    def test_contracts_compare_slots_and_types_not_only_names(self):
+        process = {"signatures": {"move": [{"slots": {"robot": "handle"}, "parameter_type": "Move"}]}}
+        self.assertEqual(len(core.compare_contracts(process, {})), 1)
+        bad = {"move": {"slots": [], "parameter_type": "Other"}}
+        self.assertEqual(len(core.compare_contracts(process, bad)), 2)
+        matching = {"move": {"slots": ["robot"], "parameter_type": "Move"}}
+        self.assertEqual(core.compare_contracts(process, matching), [])
+
+    def test_wrist_observations(self):
+        rows = [{"phase": phase, "monotonic_ns": i * 250_000_000,
+                 "measured_rad": [0] * 5 + [0.92 if phase == "turn" else 1]}
+                for i, phase in enumerate(["baseline"] * 2 + ["turn"] * 3 + ["return"] * 3)]
+        for row in rows:
+            row["icon_ns"] = row["monotonic_ns"]
+            row["world_rad"] = row["measured_rad"].copy()
+        self.assertTrue(core.check_wrist(rows)["matched"])
+        stale = json.loads(json.dumps(rows))
+        stale[2]["icon_ns"] = stale[1]["icon_ns"]
+        with self.assertRaises(ValueError):
+            core.check_wrist(stale)
+        divergent = json.loads(json.dumps(rows))
+        divergent[3]["world_rad"][5] = 1
+        self.assertFalse(core.check_wrist(divergent)["matched"])
+        for index, joint, value in [(2, 5, 1), (3, 5, 1.08), (4, 2, 0.1), (7, 5, 0.92)]:
+            bad = json.loads(json.dumps(rows))
+            bad[index]["measured_rad"][joint] = value
+            bad[index]["world_rad"][joint] = value
+            self.assertFalse(core.check_wrist(bad)["matched"])
+        with self.assertRaises(ValueError):
+            core.check_wrist(rows[:-1])
+        rows[1]["monotonic_ns"] = 0
+        with self.assertRaises(ValueError):
+            core.check_wrist(rows)
+
     @unittest.skipUnless(importlib.util.find_spec("google"), "optional protobuf")
     def test_static_process_inventory(self):
         try:
@@ -19,7 +62,13 @@ class CoreTest(unittest.TestCase):
         from robotics_harness.core_process import tree_type
         tree = tree_type()()
         children = tree.f2.f1.f1
-        children.add().f3.f3.f1 = "example.move"
+        call = children.add().f3.f3
+        call.f1 = "example.move"
+        call.f3.f1 = "type.googleapis.com/example.MoveParams"
+        slot = call.f5.add()
+        slot.f1 = "robot"
+        slot.f2.f1 = "PRIVATE"
+        call.f4.add()
         children.add().f9.f5.f3.f3.f1 = "example.recover"
         for _ in range(2):
             children.add().f3.f5.f1.f1 = 'import nonexistent\nfrom demo import tool\nraise RuntimeError("PRIVATE")'
@@ -31,6 +80,14 @@ class CoreTest(unittest.TestCase):
         report, code = self.check("--process", str(self.path), "--snapshot", str(snapshot))
         self.assertEqual(code, 1)
         self.assertEqual(report["missing_skills"], ["example.recover"])
+        self.assertNotIn("call_sites", report["process"])
+        mapped, _ = self.check("--process", str(self.path), "--paths")
+        sites = mapped["process"]["call_sites"]
+        self.assertEqual([s["skill"] for s in sites], ["example.move", "example.recover"])
+        self.assertIn("/sequence/Children.1[1]/retry/Retry.5/", sites[1]["path"])
+        self.assertEqual(report["process"]["signatures"]["example.move"], [
+            {"count": 1, "slots": {"robot": "handle"}, "parameter_type": "example.MoveParams",
+             "has_assignments": True}])
         self.assertEqual(report["process"]["opaque_code_tasks"], 3)
         self.assertEqual(report["process"]["python"], {
             "body_count": 3, "unique_bodies": 2, "unparsed_unique_bodies": 1,
@@ -81,12 +138,17 @@ class CoreTest(unittest.TestCase):
         pod = {"metadata": {"name": "executive-123"},
                "spec": {"containers": [{"args": ["--sleep"], "env": ["PRIVATE"]}]},
                "status": {"conditions": [{"type": "Ready", "status": "True"}]}}
-        query.side_effect = [config, {"items": [pod]}, {"skills": []}]
+        resource = {"metadata": {"name": "simulator"}, "status": {"containerStatuses": [{
+            "restartCount": 1, "name": "sim", "lastState": {"terminated": {
+                "reason": "OOMKilled", "message": "PRIVATE"}}}]}}
+        query.side_effect = [config, {"items": [pod]}, {"items": [resource]}, {"skills": []}]
         result, code = self.check("--live", "lab", "--require", "move")
         self.assertEqual(code, 1)
         self.assertIn("executive: sleep_flag", result["issues"])
         self.assertIn("gzserver: missing", result["issues"])
         self.assertIn("empty skill registry", result["issues"])
+        self.assertTrue(result["warnings"])
+        self.assertEqual(result["inventory"]["resource_restarts"][0]["reason"], "OOMKilled")
         self.assertNotIn("PRIVATE", json.dumps(result))
         self.assertEqual(result["missing_skills"], ["move"])
 
