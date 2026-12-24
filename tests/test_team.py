@@ -56,7 +56,7 @@ class TeamTests(unittest.TestCase):
         installed = team.install_profiles(directory)
         self.assertEqual(len(installed["installed"]), 5)
         for entry in profiles:
-            self.assertIn(str(directory / (entry["name"] + ".toml")), installed["installed"])
+            self.assertIn(str(directory.resolve() / (entry["name"] + ".toml")), installed["installed"])
         self.assertEqual(team.install_profiles(directory)["unchanged"], installed["installed"])
         first = Path(installed["installed"][0])
         first.write_text("operator-owned config\n", encoding="utf-8")

@@ -6,6 +6,7 @@ from graphlib import CycleError, TopologicalSorter
 import os
 from pathlib import Path, PurePosixPath
 import sqlite3
+import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
@@ -200,6 +201,16 @@ def compare_metadata(declared, observed):
 
 def rosbag(path, metadata_only=False):
     path = Path(os.path.abspath(path))
+    # macOS exposes these standard directories through system-owned aliases.
+    # Normalize only the known aliases, not arbitrary bag or shard symlinks.
+    if sys.platform == "darwin":
+        for name in ("var", "tmp", "etc"):
+            alias = Path("/") / name
+            canonical = Path("/private") / name
+            if (path.is_relative_to(alias) and alias.is_symlink()
+                    and alias.resolve() == canonical):
+                path = canonical / path.relative_to(alias)
+                break
     if path.is_dir():
         path = path / "metadata.yaml"
     declared = None

@@ -62,6 +62,25 @@ class ExecutionControlTests(unittest.TestCase):
             with self.assertRaisesRegex(HarnessError, "requires Linux and bwrap"):
                 bubblewrap([sys.executable], self.root)
 
+    def test_sandbox_accepts_dedicated_python_installation_outside_usr(self):
+        runtime = self.root.resolve() / "runtime"
+        python = runtime / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.touch()
+        work = self.root.resolve() / "work"
+        work.mkdir()
+        with (patch("robotics_harness.isolation.sys.platform", "linux"),
+              patch("robotics_harness.isolation.sys.executable", str(python)),
+              patch("robotics_harness.isolation.sys.prefix", str(runtime)),
+              patch("robotics_harness.isolation.sys.base_prefix", str(runtime)),
+              patch("robotics_harness.isolation.shutil.which", return_value="/usr/bin/bwrap")):
+            command = bubblewrap([str(python), "adapter.py"], work)
+            index = command.index(str(runtime))
+            self.assertEqual(command[index - 1:index + 2], ["--ro-bind", str(runtime), str(runtime)])
+            self.assertNotIn(str(self.root.resolve()), command)
+            with self.assertRaisesRegex(HarnessError, "system binary or the harness Python"):
+                bubblewrap([str(self.root / "unrelated")], work)
+
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("bwrap"), "Bubblewrap unavailable")
     def test_sandbox_hides_host_project_and_uses_distinct_network_namespace(self):
         probe = subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/usr", "/usr",
@@ -86,5 +105,7 @@ class ExecutionControlTests(unittest.TestCase):
         with Project(self.path) as project:
             run = project.prepare_spec(self.spec, self.root)["run_id"]
             report = execute(project, run)
-            self.assertEqual(report["verdict"], "met")
+            stderr = Path(report["directory"]) / "stderr.log"
+            self.assertEqual(report["verdict"], "met",
+                             f"{report!r}\n{stderr.read_text(errors='replace') if stderr.exists() else ''}")
             self.assertEqual(report["execution_context"]["isolation"], "bubblewrap")
