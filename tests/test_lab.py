@@ -180,7 +180,7 @@ class LabTest(unittest.TestCase):
         self.assertEqual(self.pressed, 1)
         with patch.object(lab.core_vm, "stop_vm") as stop:
             self.assertEqual(self.cli("stop")["status"], "stopped")
-            stop.assert_called_once_with(self.base / "vm")
+            stop.assert_called_once_with(self.base.resolve() / "vm")
 
     def test_bad_options_before_side_effects(self):
         for args in (("setup", "--context", "not trusted"), ("setup", "--radians", "nan"),
