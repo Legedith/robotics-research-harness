@@ -48,6 +48,48 @@ class CoreReportTests(unittest.TestCase):
                      "32 GiB", "<dd>8</dd>"):
             self.assertIn(text, page)
 
+    def test_pipeline_timing_and_action_specific_compatibility(self):
+        page = render({
+            "stages": [
+                {"name": "Check registry", "status": "passed", "seconds": 2,
+                 "detail": "3 skills registered"},
+                {"name": "Controller check", "status": "passed", "seconds": 6,
+                 "detail": "Impedance is incompatible"},
+                {"name": "Unmeasured", "status": "running"},
+            ],
+            "controller": {"advancing": True, "actions": {
+                "intrinsic.cartesian_impedance_action": {
+                    "interfaces_match": False,
+                    "missing_features": {"arm": ["DYNAMICS"]},
+                    "candidate_parts": [],
+                },
+                "intrinsic.cartesian_admittance_action": {
+                    "interfaces_match": True, "missing_features": {"arm": []},
+                    "candidate_parts": ["arm"],
+                },
+            }},
+            "wrist": wrist(),
+        })
+        for text in ("Recorded stage time:", "<b>8 s</b>", "2 s", "6 s", "Not timed",
+                     "aria-label=\"Recorded stage duration: 6 s\"",
+                     "intrinsic.cartesian_impedance_action", "DYNAMICS",
+                     "incompatible", "intrinsic.cartesian_admittance_action", "compatible",
+                     "Compatibility is action-specific", "Wrist probe", "Six-joint check"):
+            self.assertIn(text, page)
+        self.assertEqual(page.count('class="track" role="img"'), 2)
+        self.assertNotIn("style=\"width:NaN", page)
+
+    def test_controller_and_stage_text_are_escaped(self):
+        attack = '<img src=x onerror="alert(1)">'
+        page = render({"stages": [{"name": attack, "status": "failed", "seconds": 1,
+                                   "detail": attack}],
+                       "controller": {"actions": {attack: {
+                           "interfaces_match": False,
+                           "missing_features": {attack: [attack]},
+                       }}}})
+        self.assertEqual(page.count(escape(attack)), 5)
+        self.assertNotIn("<img", page)
+
     def test_untrusted_text_and_invalid_numbers(self):
         attack = """'"><script>alert(1)</script><img src=x>&"""
         rows = wrist()

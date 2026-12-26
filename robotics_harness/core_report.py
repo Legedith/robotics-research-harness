@@ -20,22 +20,78 @@ def _number(value, unit=""):
 def _status(value):
     label = _text(value)
     tone = "neutral"
-    if label.lower() in {"ok", "passed", "complete", "completed", "ready", "success", "verified"}:
+    if label.lower() in {"ok", "passed", "complete", "completed", "ready", "success",
+                         "verified", "compatible", "advancing"}:
         tone = "good"
-    elif label.lower() in {"blocked", "failed", "error", "warning", "interrupted"}:
+    elif label.lower() in {"blocked", "failed", "error", "warning", "interrupted",
+                           "incompatible", "not advancing"}:
         tone = "alert"
     return f'<strong class="badge {tone}">{label}</strong>'
 
 
-def _setup(state):
-    steps = []
-    for stage in state.get("stages") or []:
-        duration = _number(stage.get("seconds"), " s") if "seconds" in stage else ""
+def _timeline(stages):
+    stages = [stage for stage in stages or [] if isinstance(stage, dict)]
+    timed = [stage["seconds"] for stage in stages
+             if _finite(stage.get("seconds")) and stage["seconds"] >= 0]
+    if not stages:
+        return "<p>No stages recorded.</p>"
+    scale = max(timed, default=0)
+    rows = []
+    for stage in stages:
+        seconds = stage.get("seconds")
+        valid = _finite(seconds) and seconds >= 0
+        duration = _number(seconds, " s") if valid else "Not timed"
+        width = 100 * seconds / scale if valid and scale else 0
+        bar = (f'<span class="track" role="img" aria-label="Recorded stage duration: '
+               f'{duration}"><span class="fill" style="width:{width:.3g}%"></span></span>'
+               if valid else '<span class="track unknown" aria-hidden="true"></span>')
         detail = _text(stage.get("detail"), "")
-        steps.append(f"""<li><div class="line"><b>{_text(stage.get("name"))}</b>
-            <span>{duration}</span>{_status(stage.get("status"))}</div>
-            {f'<p>{detail}</p>' if detail else ''}</li>""")
-    progress = f'<ol>{"".join(steps)}</ol>' if steps else "<p>No stages recorded.</p>"
+        rows.append(f'<li><div class="timeline-row"><b>{_text(stage.get("name"))}</b>'
+                    f'{_status(stage.get("status"))}<span class="duration">{duration}</span>'
+                    f'{bar}</div>{f"<p>{detail}</p>" if detail else ""}</li>')
+    total = sum(timed) if timed else None
+    total_text = _number(total, " s") if total is not None else "Not reported"
+    return f'<p class="elapsed">Recorded stage time: <b>{total_text}</b></p><ol class="timeline">{"".join(rows)}</ol>'
+
+
+def _controller(report):
+    if not isinstance(report, dict):
+        return ""
+    actions = report.get("actions")
+    if not isinstance(actions, dict) or not actions:
+        return '<section><h2>Controller compatibility</h2><p>No action compatibility results recorded.</p></section>'
+    rows = []
+    for name, result in actions.items():
+        if not isinstance(result, dict):
+            continue
+        matched = result.get("interfaces_match")
+        verdict = _status("compatible" if matched is True else
+                          "incompatible" if matched is False else "not reported")
+        notes = []
+        missing = result.get("missing_features")
+        if isinstance(missing, dict):
+            for slot, features in missing.items():
+                if isinstance(features, list) and features:
+                    notes.append(f'{_text(slot)} missing: {_text(", ".join(str(x) for x in features))}')
+        candidates = result.get("candidate_parts")
+        if isinstance(candidates, list):
+            notes.append("Candidate parts: " + (_text(", ".join(str(x) for x in candidates))
+                                                 if candidates else "none reported"))
+        explanation = "<p>" + "<br>".join(notes) + "</p>" if notes else ""
+        rows.append(f'<li><div class="line"><b>{_text(name)}</b>{verdict}</div>{explanation}</li>')
+    if not rows:
+        return '<section><h2>Controller compatibility</h2><p>No action compatibility results recorded.</p></section>'
+    advancing = report.get("advancing")
+    clock = ("Advancing" if advancing is True else "Not advancing" if advancing is False
+             else "Not reported")
+    return (f'<section><h2>Controller compatibility</h2><p>ICON timestamps: {_status(clock)}. '
+            'Compatibility is action-specific; an unsupported action does not invalidate another '
+            'supported action or a separately recorded wrist result.</p>'
+            f'<ul class="compatibility">{"".join(rows)}</ul></section>')
+
+
+def _setup(state):
+    progress = _timeline(state.get("stages"))
     issues = "".join(f"<li>{_text(issue)}</li>" for issue in state.get("issues") or [])
     return f"""<div class="columns">
         <section><h2>Setup progress</h2>{progress}</section>
@@ -148,6 +204,13 @@ li{padding:.4rem 0 .4rem .25rem}
 ol li+li{border-top:1px solid #d5dfe3}
 ol li::marker{font-weight:700;color:#00675e}
 li p,.line span{font-size:.91rem;color:#475c69}
+.elapsed{margin:0 0 .65rem}.timeline{list-style:none;padding:0}.timeline li{padding:.65rem 0}
+.timeline-row{display:grid;grid-template-columns:minmax(8rem,1fr) auto 5rem minmax(4rem,1.4fr);gap:.5rem;align-items:center}
+.timeline-row b{font-size:.94rem}.duration{text-align:right;color:#475c69;font-size:.91rem}
+.track{height:.55rem;background:#e0e8eb;border-radius:2px;overflow:hidden}.fill{display:block;height:100%;background:#007569}
+.track.unknown{background:repeating-linear-gradient(135deg,#e0e8eb 0 4px,#fff 4px 8px)}
+.compatibility{list-style:none;padding:0;background:transparent;color:inherit}
+.compatibility li{padding:.7rem 0;border-top:1px solid #d5dfe3}
 .badge{font-size:.85rem;padding:.15rem .55rem;border-radius:4px}
 .neutral{background:#e0e8eb}
 .good,.next{color:#00584e;background:#d9f3eb}
@@ -162,7 +225,9 @@ svg{display:block;width:100%;font:16px system-ui,sans-serif;fill:currentColor}
 .measured{color:#00665c}
 circle,.Pad{fill:#007569}
 .Free{fill:#526892}
-@media(max-width:48rem){main{padding:1rem}.columns{grid-template-columns:1fr;gap:0}}
+@media(max-width:48rem){main{padding:1rem}.columns{grid-template-columns:1fr;gap:0}
+.timeline-row{grid-template-columns:minmax(0,1fr) auto;gap:.35rem .6rem}.duration{text-align:left}
+.timeline-row .track{grid-column:1/-1}}
 @media print{body{background:white}main{padding:0}section,figure{break-inside:avoid}}
 """
 
@@ -203,6 +268,7 @@ def render(state: dict) -> str:
 <p><b>Goal:</b> {_text(state.get('goal'))}</p></header>
 <dl>{summary}</dl>
 {_setup(state)}
+{_controller(state.get('controller'))}
 <aside><b>Evidence limits.</b> This snapshot does not verify current runtime mode,
 authorize motion or establish task success.</aside>
 <div class="columns">{_outcomes(state)}</div></main></body></html>"""
