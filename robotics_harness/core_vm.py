@@ -80,11 +80,24 @@ def _run(cwd, *args, timeout=120):
     return result.stdout
 
 
-def _fetch(work, url, target, resume=False):
-    _run(work, "curl", "--disable", "--fail", "--silent", "--show-error", "--location",
-         "--proto", "=https", "--connect-timeout", "20", "--max-filesize",
-         str(2 * GIB if resume else 2 ** 20), *(("--continue-at", "-") if resume else ()),
-         "--output", str(target), url, timeout=1800 if resume else 90)
+class _FetchError(HarnessError):
+    def __init__(self, returncode, reason):
+        self.returncode = returncode
+        super().__init__(f"curl failed ({returncode}): {reason}")
+
+
+def _fetch(work, url, target, resume=False, large=False):
+    args = ["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+            "--proto", "=https", "--connect-timeout", "20", "--max-filesize",
+            str(2 * GIB if large else 2 ** 20)]
+    if resume:
+        args.extend(("--continue-at", "-"))
+    args.extend(("--output", str(target), url))
+    result = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
+                            timeout=1800 if large else 90, umask=0o077)
+    if result.returncode:
+        reason = result.stderr.decode(errors="replace").strip()[-500:]
+        raise _FetchError(result.returncode, reason)
 
 
 def _checksum(work):
@@ -117,12 +130,24 @@ def _disk(work, guest):
         part.touch(mode=0o600, exist_ok=False)
     _private(part)
     with part.open("rb") as src:
-        if hashlib.file_digest(src, "sha256").hexdigest() != expected:
-            _fetch(work, RELEASE + IMAGE, part, resume=True)
-            src.seek(0)
-            if hashlib.file_digest(src, "sha256").hexdigest() != expected:
-                part.unlink()
-                raise HarnessError("Ubuntu cloud image SHA256 mismatch")
+        valid = hashlib.file_digest(src, "sha256").hexdigest() == expected
+    if not valid:
+        try:
+            _fetch(work, RELEASE + IMAGE, part, resume=True, large=True)
+        except _FetchError as exc:
+            # A completed but invalid partial can make a byte-range request
+            # fail permanently (HTTP 416 / curl exit 33). Preserve partials on
+            # ordinary network failures and retry only this terminal range case.
+            if exc.returncode != 33:
+                raise
+            part.unlink()
+            part.touch(mode=0o600, exist_ok=False)
+            _fetch(work, RELEASE + IMAGE, part, large=True)
+        with part.open("rb") as src:
+            valid = hashlib.file_digest(src, "sha256").hexdigest() == expected
+        if not valid:
+            part.unlink()
+            raise HarnessError("Ubuntu cloud image SHA256 mismatch")
     _run(work, "qemu-img", "convert", "-f", "qcow2", "-O", "raw", str(part),
          str(guest / "disk.raw"), timeout=600)
     with (guest / "disk.raw").open("r+b") as disk:

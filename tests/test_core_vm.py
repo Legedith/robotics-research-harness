@@ -40,9 +40,12 @@ class CoreVMTest(unittest.TestCase):
             self.assertIn("=https", args)
             dest = cwd / args[args.index("--output") + 1]
             if args[-1] == vm.RELEASE + vm.IMAGE:
-                self.assertIn("--continue-at", args)
-                with dest.open("ab") as stream:
-                    stream.write(self.image[dest.stat().st_size:])
+                self.assertEqual(args[args.index("--max-filesize") + 1], str(2 * vm.GIB))
+                if "--continue-at" in args:
+                    with dest.open("ab") as stream:
+                        stream.write(self.image[dest.stat().st_size:])
+                else:
+                    dest.write_bytes(self.image)
             elif args[-1].endswith("/SHA256SUMS"):
                 dest.write_text(f"{self.checksum} *{vm.IMAGE}\n")
         elif tool == "gpgv":
@@ -113,6 +116,29 @@ class CoreVMTest(unittest.TestCase):
         self.assertEqual(partial.read_bytes(), self.image[:4])
         self.run.side_effect = self.command
         vm.ensure_vm(self.root)
+        self.assertFalse(partial.exists())
+
+    def test_invalid_complete_partial_falls_back_after_range_error(self):
+        self.root.mkdir(mode=0o700)
+        partial = self.root / (self.checksum + ".part")
+        partial.touch(mode=0o600)
+        partial.write_bytes(b"invalid complete partial")
+        original = self.command
+
+        def range_error_then_full(args, **kwargs):
+            if args[0] == "curl" and "--continue-at" in args:
+                self.commands.append(args)
+                return subprocess.CompletedProcess(args, 33, b"", b"requested range not satisfiable")
+            return original(args, **kwargs)
+
+        self.run.side_effect = range_error_then_full
+        vm.ensure_vm(self.root)
+        image_calls = [cmd for cmd in self.commands if cmd[0] == "curl" and cmd[-1] == vm.RELEASE + vm.IMAGE]
+        self.assertEqual(len(image_calls), 2)
+        self.assertIn("--continue-at", image_calls[0])
+        self.assertNotIn("--continue-at", image_calls[1])
+        self.assertEqual(image_calls[1][image_calls[1].index("--max-filesize") + 1], str(2 * vm.GIB))
+        self.assertEqual(sum(cmd[0] == "qemu-img" for cmd in self.commands), 1)
         self.assertFalse(partial.exists())
 
     def test_rejects_wrong_publisher_then_bad_image_before_conversion(self):
