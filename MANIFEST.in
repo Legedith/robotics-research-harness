@@ -1,4 +1,5 @@
 graft .agents
+include AGENTS.md CLAUDE.md
 graft docs
 graft examples
 graft tests

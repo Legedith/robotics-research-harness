@@ -31,4 +31,5 @@ jobs:
       - run: python -m pip install '.[dynamics,rosbag]'
       - run: python -B -m unittest discover -s tests -v
       - run: python -B benchmarks/run.py local --out "$RUNNER_TEMP/robotics-benchmark"
+      - run: python -B benchmarks/run.py local --case core --seed 712 --repeats 2 --out "$RUNNER_TEMP/core-benchmark"
       - run: python -B -m unittest discover -s benchmarks -p 'test_*.py' -v

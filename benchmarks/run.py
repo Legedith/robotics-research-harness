@@ -5,7 +5,9 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import random
 import re
+import secrets
 import shutil
 import signal
 from statistics import median
@@ -14,6 +16,7 @@ import tempfile
 import time
 import tomllib
 
+import core_cases
 from cases import CASES, RESPONSE_SCHEMA, ROOT, cli, finding, prepare, score
 
 
@@ -50,11 +53,11 @@ def _reject_constant(value):
     raise ValueError(f"non-finite number {value}")
 
 
-def valid_response(value):
-    fields = RESPONSE_SCHEMA["required"]
+def valid_response(value, schema=RESPONSE_SCHEMA):
+    fields = schema["required"]
     return (isinstance(value, dict) and set(value) == set(fields)
-            and type(value["value"]) in (int, float)
-            and all(isinstance(value[key], str) for key in fields if key != "value"))
+            and all(type(value[key]) in (int, float) if schema["properties"][key]["type"] == "number"
+                    else isinstance(value[key], str) for key in fields))
 
 
 def observe(events_path):
@@ -89,7 +92,7 @@ def observe(events_path):
             item = event["item"]
             command = item.get("command")
             if item.get("type") == "command_execution" and isinstance(command, str):
-                match = re.search(r"(?:\brobotics-harness|(?<!\S)-m\s+robotics_harness)\s+(inspect|verify)\b", command)
+                match = re.search(r"(?:\brobotics-harness|(?<!\S)-m\s+robotics_harness)\s+(inspect|verify|core)\b", command)
                 if match:
                     commands.append({"tool": match[1], "exit_code": item.get("exit_code"),
                                      "event_status": item.get("status")})
@@ -183,12 +186,12 @@ def _environment():
     return {key: value for key, value in os.environ.items() if key in keys}
 
 
-def run_host(args, executable, workspace, prompt, logdir):
+def run_host(args, executable, workspace, prompt, logdir, response_schema=RESPONSE_SCHEMA):
     final = logdir / "final.json"
     schema = logdir / "response-schema.json"
     events = logdir / "events.jsonl"
     stderr = logdir / "stderr.log"
-    write(schema, RESPONSE_SCHEMA)
+    write(schema, response_schema)
     (logdir / "prompt.txt").write_text(prompt, encoding="utf-8")
     command = [executable, "--ask-for-approval", "never", "exec", "--sandbox", "read-only",
                "--skip-git-repo-check", "--color", "never",
@@ -229,7 +232,8 @@ def run_host(args, executable, workspace, prompt, logdir):
         failure = "output_limit"
     result = read_object(final)
     return {"host_exit_code": process.returncode, "failure": failure or (
-        "host_error" if process.returncode else ("missing_or_invalid_response" if not valid_response(result) else None)),
+        "host_error" if process.returncode else (
+            "missing_or_invalid_response" if not valid_response(result, response_schema) else None)),
         "elapsed_seconds": round(time.monotonic() - started, 6), "response": result,
         **observe(events)}
 
@@ -237,14 +241,21 @@ def run_host(args, executable, workspace, prompt, logdir):
 def offline_trial(case, workspace, mode):
     started = time.monotonic()
     try:
-        result = {"response": finding(case, workspace, mode), "failure": None}
+        response = (core_cases.finding(workspace, mode) if case["case"] == "core"
+                    else finding(case, workspace, mode))
+        result = {"response": response, "failure": None}
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         result = {"response": None, "failure": "control_error", "error": str(exc)}
     return {**result, "elapsed_seconds": round(time.monotonic() - started, 6)}
 
 
 def evaluate(args, output, executable):
-    cases = CASES if args.case == "all" else (args.case,)
+    core = args.case == "core"
+    if core:
+        cases = list(core_cases.VARIANTS)
+        random.Random(args.seed).shuffle(cases)
+    else:
+        cases = CASES if args.case == "all" else (args.case,)
     pairs = []
     for repetition in range(args.repeats):
         for index, case_name in enumerate(cases):
@@ -253,28 +264,48 @@ def evaluate(args, output, executable):
             with tempfile.TemporaryDirectory(prefix="rh-case-") as scratch:
                 scratch = Path(scratch)
                 reference = scratch / "reference"
-                case = prepare(case_name, reference)
+                case = (core_cases.prepare(case_name, reference, args.seed, repetition, args.guide)
+                        if core else prepare(case_name, reference))
                 arms = {}
+                label = f"core-{index + 1:02d}" if core else case_name
                 for arm in order:
                     workspace = scratch / "workspace"
                     shutil.copytree(reference, workspace)
                     if arm == "assisted":
                         install(workspace)
-                    path = output / f"{repetition + 1:02d}-{case_name}-{arm}"
-                    path.mkdir()
+                        if core and (workspace / "status.json").exists():
+                            probe = ROOT / "examples/intrinsic-core/controller_probe.py"
+                            if probe.is_symlink() or not probe.is_file():
+                                raise RuntimeError("expected a regular controller probe")
+                            shutil.copyfile(probe, workspace / probe.name)
+                    path = output / f"{repetition + 1:02d}-{label}-{arm}"
+                    # Keep the arm, variant, output root and previous trial out of host arguments.
+                    logdir = scratch / "session" if core else path
+                    logdir.mkdir()
                     if executable:
-                        trial = run_host(args, executable, workspace, case["prompt"], path)
+                        schema = core_cases.SCHEMA if core else RESPONSE_SCHEMA
+                        trial = run_host(args, executable, workspace, case["prompt"], logdir, schema)
                     else:
                         trial = offline_trial(case, workspace, arm)
                     trial["score"] = score(case, trial["response"] if trial["failure"] is None else None)
                     arms[arm] = trial
-                    write(path / "trial.json", trial)
+                    write(logdir / "trial.json", trial)
+                    if core:
+                        shutil.move(logdir, path)
                     shutil.rmtree(workspace)
-                pair = {"case": case_name, "repetition": repetition + 1, "order": order, "arms": arms,
+                pair = {"case": label, "repetition": repetition + 1, "order": order, "arms": arms,
                         "prompt_sha256": sha256(case["prompt"].encode()).hexdigest(),
                         "fixture_sha256": case["fixture_sha256"]}
+                if core:
+                    pair.update(variant=case_name, negative_control=case_name not in core_cases.POSITIVES,
+                                expected=case["truth"])
                 pairs.append(pair)
-    return {"pairs": pairs, **summarize(pairs)}
+    results = {"pairs": pairs, **summarize(pairs)}
+    if core:
+        results.update(suite="core", seed=args.seed, guidance_sha256=sha256(args.guide).hexdigest(),
+                       guidance="operator_supplied" if args.core_guidance else "smoke_proxy",
+                       core_metrics=core_cases.metrics(pairs))
+    return results
 
 
 def summarize(pairs):
@@ -326,7 +357,11 @@ def arguments():
         command = modes.add_parser(name, help=help_text)
         command.add_argument("--out", type=Path, required=True, help="new output directory")
         if name != "native":
-            command.add_argument("--case", choices=("all", *CASES), default="all")
+            command.add_argument("--case", choices=("all", *CASES, "core"), default="all",
+                                 help="all = original three cases; core = six blinded Core pairs")
+            command.add_argument("--core-guidance", type=Path,
+                                 help="reviewed native Core guidance text shared by both arms (required for live Core)")
+            command.add_argument("--seed", type=int, help="replay a Core suite seed (default: new random seed)")
             command.add_argument("--repeats", type=int, choices=range(1, 4), default=1)
         if name != "local":
             command.add_argument("--allow-provider-call", action="store_true",
@@ -339,6 +374,18 @@ def arguments():
         parser.error("live execution requires --allow-provider-call")
     if args.mode != "local" and not 1 <= args.timeout <= 300:
         parser.error("--timeout must be between 1 and 300 seconds")
+    if args.mode == "native":
+        return args
+    if args.case == "core":
+        if args.mode == "live" and not args.core_guidance:
+            parser.error("live Core trials require --core-guidance")
+        args.seed = secrets.randbits(53) if args.seed is None else args.seed
+        try:
+            args.guide = core_cases.guidance(args.core_guidance) if args.core_guidance else core_cases.SMOKE_GUIDE
+        except (OSError, ValueError):
+            parser.error("expected a regular, nonempty UTF-8 Core guidance file up to 64 KiB")
+    elif args.core_guidance is not None or args.seed is not None:
+        parser.error("--core-guidance and --seed require --case core")
     return args
 
 

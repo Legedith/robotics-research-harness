@@ -17,10 +17,11 @@ from .team import profiles
 
 WORKFLOWS = {
     "core": {
-        "title": "Diagnose an Intrinsic Core simulation before motion",
+        "title": "Set up and diagnose an Intrinsic Core simulation before motion",
         "question": "Are the intended solution, services and required skills present?",
         "roles": ["plan", "diagnosis", "review"],
-        "steps": ["Read the pinned Core AGENTS.md and the relevant native skills.",
+        "steps": ["Use lab doctor and lab status before commissioning with lab setup.",
+                  "Read the pinned Core AGENTS.md and the relevant native skills.",
                   "Inspect --build and --target with core. Use --live only on an authorized lab host.",
                   "Compare the registry against required skill IDs. Resolve sleep flags before motion.",
                   "Verify actual simulation mode, frames and scene independently. Record a joint baseline.",
@@ -173,7 +174,7 @@ def export_core_lab(target):
     paths = [Path("examples/intrinsic-core") / name for name in
              ("BUILD.probe", "joint_probe.py", "contact_probe.py", "controller_probe.py",
               "world_sim.bazel", "sleeping.json", "free.json", "pad.json")]
-    paths.append(Path("docs/intrinsic-core.md"))
+    paths.extend([Path("docs/agent-lab.md"), Path("docs/intrinsic-core.md")])
     for root in (checkout, checkout / share, Path(sysconfig.get_path("data")) / share):
         if all((root / p).is_file() for p in paths):
             break

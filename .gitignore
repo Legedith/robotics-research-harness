@@ -4,6 +4,7 @@ __pycache__/
 build/
 dist/
 .harness/
+/.core-lab/
 .pytest_cache/
 
 # Local investigations created by the quick starts

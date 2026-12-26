@@ -1,6 +1,6 @@
 # Benchmark the investigation workflow
 
-The benchmark uses three synthetic robotics cases that challenge different parts of the workflow. Both arms receive copies of the same fixtures and the same task prompt. The reports preserve scores and per-case evidence so you can inspect individual misses.
+The default benchmark (`--case all`) uses three synthetic robotics cases. The separate [Intrinsic Core suite](#blinded-intrinsic-core-comparison) is opt-in. Both arms receive copies of the same fixtures and the same task prompt. The reports preserve scores and per-case evidence so you can inspect individual misses.
 
 | Case | What the result must establish |
 | --- | --- |
@@ -35,6 +35,38 @@ python3 -B benchmarks/run.py live --case frames --repeats 1 \
 The launcher uses new ephemeral `codex exec` sessions, a read-only shell sandbox, disabled web search, no approval escalation, and one explicit model for both arms. Both arms can calculate answers locally. The assisted workspace receives the harness CLI and the workspace files installed by `setup --client codex`. The A/B mode disables delegated workers in both arms. The host writes JSONL events and a schema-constrained final response. The launcher bounds repetitions and wall time, caps retained transcript files, and kills its local process group if the limit is hit. The provider controls token billing and downstream execution. Check the configured provider budget before authorizing a run. [Non-interactive Codex](https://learn.chatgpt.com/docs/non-interactive-mode) · [Configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
 
 `report.json` contains scores, status, fixture and prompt hashes, elapsed time, host version, model and any token usage reported by the host. The summary presents paired pass outcomes and the median paired time difference among completed pairs. Each trial retains its prompt, transcript, stderr and final response when available. Keep those artifacts private until reviewed. Compare paired outcomes and report timeouts, invalid responses, exit codes and absent usage. CLI command events show when the agent attempted to use a diagnostic. Final-answer claims of use have no effect on that signal. Review transcripts for reads outside the assigned workspace and treat cross-arm or answer-key reads as contamination. The two arms compare the installed assistance bundle in this particular host and workload. To isolate the effect of a skill versus the CLI, register another comparison that changes only one of them.
+
+## Blinded Intrinsic Core comparison
+
+From the checkout, run the smoke test with a fresh output directory:
+
+```sh
+python3 -B benchmarks/run.py local --case core --seed 712 --repeats 2 \
+  --out /tmp/robotics-core-smoke
+```
+
+Each repetition generates six pairs from scratch. Omit `--seed` for a new random seed; replay the reported seed with the same launcher, Python version, guidance and repetition count to reproduce the inputs, not the agent's output. The seed shuffles case order. Repetitions vary the observations and reverse which arm goes first. No README answers, recorded lab traces, benchmark generator or scoring key are installed in the workspaces.
+
+| Family | Positive control | Negative controls | Measurements |
+| --- | --- | --- | --- |
+| ICON status | Advancing clocks and matching slot interfaces | One clock repeats; a registered action lacks a feature on the assigned part even though another part has it | Non-advancing clock steps and missing slot-feature pairs |
+| Admittance replay | Sustained depth and sensor Z contrasts | Reference compared with itself; depth difference with a transient force spike only | A minus B descent in mm and B minus A sensor Z in N, using medians over the last 400 ms |
+
+Both workspaces contain the same `core-guide.md`. Local mode defaults to a short synthetic reference (`smoke_proxy`); scripts do not reason from it. Pass `--core-guidance FILE` to rehearse staging actual native guidance. Plain scripts use Python; assisted scripts import only the offline `assess()` function from the controller probe for slot matching and run `core --contact-pair` for trace comparisons. Clock counting is shared. Neither script launches a probe, contacts a service or requires the Core SDK.
+
+**Optional provider trial.** Apply all isolation, budget and authorization requirements above. Supply one reviewed, permitted, version-matched native Core guidance text file (regular UTF-8, at most 64 KiB). Exclude private material, solutions, worked examples, benchmark instructions and harness-specific advice. Record its upstream revision separately. The launcher hashes and stages those bytes in both arms; it cannot certify their provenance or whether an agent read them. It does not fetch, install or redistribute upstream skills. Missing guidance blocks live Core trials. This example requests **12 provider sessions**, not a Core connection:
+
+```sh
+python3 -B benchmarks/run.py live --case core --core-guidance CORE_GUIDANCE.md \
+  --model MODEL_ID --timeout 120 --allow-provider-call \
+  --out /tmp/robotics-core-paired
+```
+
+Plain sessions have the shared guidance and observations. Assisted sessions additionally have the harness package and installed support, plus the controller probe source for status cases. The comparison uses fresh non-delegating sessions in both arms; `native` below tests a different question. The task, schema, filenames and host log paths do not label the answer. Agents can see their available tools, so this is answer blinding, not treatment blinding. The read-only sandbox does not guarantee filesystem secrecy. Keep other reports and source trees inaccessible, audit transcripts for contamination, and never supply the resulting answer key to later agents.
+
+The Core rubric requires the exact finding, relative evidence path, scope, prescribed next check and both numbers (absolute tolerance 0.000001). `report.json` includes the reference answers, per-field checks, prompt, fixture and guide hashes, and the usual paired outcomes. For each arm, `core_metrics` counts incomplete trials separately. Among completed negatives, a `compatible` or `contrast` finding is a false positive. Scope, measurement (either number) and next-check errors count affected completed trials and can overlap. Inspect these alongside token usage, time and failures. Scope scoring only checks the structured field; manually review other unsupported claims and record interventions and any reruns. Command events track CLI attempts, not Python imports. The seed controls data, not model sampling or token budgets.
+
+These small synthetic controls test evidence handling under a specified rubric. A slot match is not motion authorization; a sustained contrast is not insertion or hardware evidence. Passing smoke tests say nothing about agent productivity, native skill loading, real systems or whether assistance helps. Report regressions and inconclusive pairs too.
 
 ## Check native specialist integration
 

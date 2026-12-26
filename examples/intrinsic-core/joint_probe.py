@@ -9,7 +9,12 @@ from intrinsic.icon.python import icon_api
 from intrinsic.util.grpc import connection
 from intrinsic.solutions import behavior_tree as bt
 from intrinsic.solutions import deployments
+from intrinsic.world.proto import object_world_service_pb2_grpc
+from intrinsic.world.python.object_world_client import ObjectWorldClient
 from intrinsic.world.python.object_world_resources import JointConfiguration
+
+
+EXCURSION_RAD = 0.08
 
 
 def main():
@@ -32,6 +37,15 @@ def main():
         print(json.dumps({"contracts": contracts, "sdk_reports_simulation": True}))
         return
     icon = icon_api.Client.connect_with_params(connection.ConnectionParams("localhost:17080", "icon"))
+    sim = ObjectWorldClient("sim_world", object_world_service_pb2_grpc.ObjectWorldServiceStub(
+        solution.grpc_channel))
+
+    def check_scene():
+        for world in (solution.world, sim):
+            if sorted(world.list_object_names()) != ["root", "ur_module"]:
+                raise RuntimeError("Expected an empty UR5e lab in both worlds")
+
+    check_scene()
     last_stamp = None
 
     def sample(phase):
@@ -58,12 +72,16 @@ def main():
         raise RuntimeError("Unstable initial pose")
     if not args.exercise:
         return
-    # Small, fixed excursion, directed toward zero; never expand the range.
+    # Only the commissioned empty lab and its reference configuration.
+    if not .025 <= EXCURSION_RAD <= .08 or math.dist(
+            home, [-1.45, -1.18, -2.15, -1.35, 1.57, -.5]) > .02:
+        raise RuntimeError("Unexpected wrist request or starting configuration")
     turn = home.copy()
-    turn[-1] += -0.08 if home[-1] > 0 else 0.08
+    turn[-1] += -EXCURSION_RAD if home[-1] > 0 else EXCURSION_RAD
     move = solution.skills.ai.intrinsic.move_robot
     segment = move.intrinsic_proto.skills.MotionSegment
     for phase, target in (("turn", turn), ("return", home)):
+        check_scene()
         action = move(motion_segments=[segment(joint_position=JointConfiguration(target),
                       motion_type=segment.MotionType.JOINT)],
                       arm_part=solution.world.ur_module)

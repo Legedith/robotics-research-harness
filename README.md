@@ -1,5 +1,39 @@
 # Robotics Harness for Intrinsic Core
 
+**Clone this repo, open the folder in Codex, Antigravity, Claude Code or
+another terminal-capable coding agent, and say:**
+
+> Set up Intrinsic Core. Check that it works and show me the evidence.
+
+Then try:
+
+> Turn the simulated wrist by 0.045 radians toward zero. Return to the
+> starting pose and show me how closely it tracked the request.
+
+> A controller is registered, but can the robot use it? Reproduce the
+> failure offline, test the repair and save what you learned.
+
+The agent runs the tools. [Setup paths, permissions and recovery](docs/agent-lab.md)
+explain what runs on your machine. A new managed lab needs Linux x86-64,
+KVM, 10.5 GiB available RAM and 104 GiB free disk. You can also reuse a
+dedicated Core machine over SSH or run offline examples with Python 3.11+.
+**Simulation only.** This is an independent project, not an official installer.
+
+## What has run
+
+| Check | Result | What it establishes |
+| --- | --- | --- |
+| Commission an existing isolated Core + Gazebo UR5e lab | Measured 0.08 rad, returned to baseline; a second setup sampled without repeating motion | Live simulation, including repeat setup |
+| Run a different wrist task from the installed wheel | Measured 0.045 rad; replay failed against the wrong 0.08 rad request | The check distinguishes two different requests |
+| Drop aligned and offset pins in the disposable scene | 30 mm settled height difference and scene reset | Collision geometry, not robotic insertion |
+| Reproduce an ICON compatibility mistake offline | Three false accepts reduced to zero across four synthetic cases | A regression test for named controller slots, not a measurement of agent productivity |
+
+The installer for an empty guest or native host has offline stage tests.
+An end-to-end fresh installation remains unverified. Existing-lab checks
+use the pinned OMTS example, not an arbitrary industrial cell.
+
+## Inspect a solution without running it
+
 Use Codex or Claude Code to investigate an Intrinsic Core workcell. Start with
 the solution declaration, compare required skills with the live registry, and
 verify measured results separately from deployment and Executive status.
@@ -86,4 +120,4 @@ robotics-harness team profiles
 
 Execution covers reviewed offline and simulation adapters with OS-limited permissions. Hardware evidence can be recorded with its source and operator attestation. Physical actuation and safety authority remain with the operator's system. See the [validation record](docs/validation-v1.md) for measured coverage and open items.
 
-The harness is available under the [MIT License](LICENSE). All example inputs are synthetic. Keep your own project records, hardware traces, and operator evidence in an access-controlled workspace.
+The harness is available under the [MIT License](LICENSE). Examples use synthetic inputs and recorded simulation traces. Keep your own project records, hardware traces, and operator evidence in an access-controlled workspace.

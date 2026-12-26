@@ -1,5 +1,9 @@
 # Intrinsic Core agent workflow
 
+For an agent-led installation or an existing simulation, start with the
+[lab guide](agent-lab.md). The commands below are lower-level diagnostics.
+The standalone `setup` command installs agent guidance, not a Core runtime.
+
 From a checkout, use Python 3.11+ and preview the workspace changes before
 adding `--apply`. Replace `codex` with `claude` for Claude Code.
 

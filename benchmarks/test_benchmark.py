@@ -1,5 +1,6 @@
 """Launcher contract checks using a local fake CLI with zero provider access."""
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -8,10 +9,14 @@ import sys
 import tempfile
 import unittest
 
+import core_cases
+from cases import score
+
 
 SCRIPT = Path(__file__).with_name("run.py").resolve()
 
 FAKE = '''#!/usr/bin/env python3
+from hashlib import sha256
 import json
 from pathlib import Path
 import os
@@ -36,7 +41,31 @@ final = Path(args[args.index("--output-last-message") + 1])
 def emit(item):
     print(json.dumps({"type": "item.completed", "item": item}), flush=True)
 
-if (workspace / "frame-cycle.json").is_file():
+if (workspace / "core-guide.md").is_file():
+    assert {"--ignore-user-config", "--ephemeral", "agents.enabled=false"} <= set(args)
+    assert "--trust" not in args and schema.parent.name == final.parent.name == "session"
+    assert "core-guide.md" in args[-1]
+    controller = (workspace / "status.json").exists()
+    fixture = "status.json" if controller else "b.json"
+    files = {"status.json"} if controller else {"a.json", "b.json"}
+    files.add("core-guide.md")
+    assert (workspace / "core-guide.md").read_bytes() == b"Reviewed reference"
+    allowed = files.copy()
+    if (workspace / "robotics_harness").is_dir():
+        allowed.update({"robotics_harness", ".agents", ".codex"})
+        if controller:
+            allowed.add("controller_probe.py")
+        else:
+            emit({"type": "command_execution", "command": "python3 -B -m robotics_harness core --contact-pair a.json b.json",
+                  "exit_code": 1, "status": "completed"})
+    assert {p.name for p in workspace.iterdir()} == allowed
+    print(json.dumps({"type": "fixture_hashes", "files": {
+        name: sha256((workspace / name).read_bytes()).hexdigest() for name in files}}))
+    answer = {"finding": "compatible" if controller else "contrast", "value": 99,
+              "secondary_value": 99, "scope": "hardware_verified"}
+    if model == "bad-measurement":
+        answer["secondary_value"] = True
+elif (workspace / "frame-cycle.json").is_file():
     assert {"--ignore-user-config", "--ephemeral"} <= set(args)
     assert "--trust" not in args
     fixture = "frame-cycle.json"
@@ -92,6 +121,84 @@ class Benchmark(unittest.TestCase):
         self.assertEqual(report["passed"], {"plain": 3, "assisted": 3})
         self.assertEqual(report["pair_outcomes"]["both_passed"], 3)
         self.assertEqual([pair["order"][0] for pair in report["pairs"]], ["plain", "assisted", "plain"])
+
+    def test_core_smoke_and_reproducibility(self):
+        report = self.run_benchmark("local", "--case", "core", "--seed", "42", "--repeats", "2")
+        self.assertEqual(report["guidance"], "smoke_proxy")
+        self.assertEqual(report["passed"], {"plain": 12, "assisted": 12})
+        self.assertEqual(report["pair_outcomes"]["both_passed"], 12)
+        self.assertEqual({pair["variant"] for pair in report["pairs"]}, set(core_cases.VARIANTS))
+        self.assertEqual(len({pair["fixture_sha256"] for pair in report["pairs"]}), 12)
+        self.assertEqual(len({pair["prompt_sha256"] for pair in report["pairs"]}), 2)
+        for metrics in report["core_metrics"].values():
+            self.assertEqual(metrics["negative_controls_completed"], 8)
+            self.assertEqual(metrics["false_positives"], 0)
+        for first, second in zip(report["pairs"][:6], report["pairs"][6:]):
+            self.assertEqual(first["variant"], second["variant"])
+            self.assertEqual(first["order"], second["order"][::-1])
+            work = self.root / first["case"]
+            case = core_cases.prepare(first["variant"], work, 42, 0, core_cases.SMOKE_GUIDE)
+            self.assertEqual(first["fixture_sha256"], case["fixture_sha256"])
+            for field in core_cases.SCHEMA["required"]:
+                wrong = {**case["truth"], field: 99 if field in ("value", "secondary_value") else "wrong"}
+                self.assertFalse(score(case, wrong)["passed"], field)
+
+    def test_core_guidance_and_authorization_required(self):
+        flags = ("--case", "core", "--model", "test", "--codex", self.fake)
+        self.assertIsNone(self.run_benchmark("live", *flags, "--allow-provider-call", code=2))
+        guide = self.root / "guide.md"
+        guide.write_text("Reviewed reference")
+        self.assertIsNone(self.run_benchmark("live", *flags, "--core-guidance", guide, code=2))
+        guide.write_text("  ")
+        self.assertIsNone(self.run_benchmark("live", *flags, "--core-guidance", guide,
+                                             "--allow-provider-call", code=2))
+        self.assertIsNone(self.run_benchmark("local", "--case", "frames", "--seed", "42", code=2))
+
+    def test_core_guidance_rejects_links_binary_and_oversized_files(self):
+        guide = self.root / "guide.md"
+        for data in (b"abc\x00", b"\xff", b"x" * 65537):
+            guide.write_bytes(data)
+            with self.assertRaises(ValueError):
+                core_cases.guidance(guide)
+        link = self.root / "linked.md"
+        guide.write_bytes(b"Reference")
+        link.symlink_to(guide)
+        with self.assertRaises(ValueError):
+            core_cases.guidance(link)
+
+    def fake_core(self, model, code=0):
+        guide = self.root / "guide.md"
+        guide.write_text("Reviewed reference")
+        return self.run_benchmark("live", "--case", "core", "--model", model, "--codex", self.fake,
+                                  "--allow-provider-call", "--core-guidance", guide, code=code)
+
+    def test_core_matched_inputs_and_negative_control_misses(self):
+        report = self.fake_core("overclaim")
+        self.assertEqual(report["guidance_sha256"], sha256(b"Reviewed reference").hexdigest())
+        self.assertEqual(report["pair_outcomes"]["both_missed"], 6)
+        for metrics in report["core_metrics"].values():
+            self.assertEqual(metrics["false_positives"], 4)
+            self.assertEqual(metrics["scope_errors"], 6)
+            self.assertEqual(metrics["measurement_errors"], 6)
+        for pair in report["pairs"]:
+            inputs = []
+            for arm in pair["order"]:
+                path = self.root / "live" / f"01-{pair['case']}-{arm}"
+                events = (path / "events.jsonl").read_text().splitlines()
+                recorded = next(json.loads(line)["files"] for line in events if "fixture_hashes" in line)
+                inputs.append(((path / "prompt.txt").read_bytes(), recorded))
+                commands = pair["arms"][arm]["harness_command_events"]
+                self.assertEqual([e["tool"] for e in commands],
+                                 ["core"] if arm == "assisted" and "a.json" in recorded else [])
+            self.assertEqual(inputs[0], inputs[1])
+
+    def test_core_invalid_measurements_are_incomplete(self):
+        report = self.fake_core("bad-measurement", code=1)
+        self.assertEqual(report["pair_outcomes"]["incomplete"], 6)
+        for metrics in report["core_metrics"].values():
+            self.assertEqual(metrics["incomplete"], 6)
+            self.assertEqual(metrics["negative_controls_completed"], 0)
+            self.assertEqual(metrics["scope_errors"], 0)
 
     def test_requires_explicit_authorization(self):
         self.assertIsNone(self.run_benchmark("live", "--model", "test", "--codex", self.fake, code=2))

@@ -8,7 +8,7 @@ import sqlite3
 import sys
 
 from . import __version__, artifacts, capability, diagnostics, discovery, mcp, product, report, study, team
-from . import core
+from . import core, lab
 from .records import ENVIRONMENTS, HarnessError
 from .runner import capabilities, execute, recover, verify
 from .store import NOTE_KINDS, STAGES, Project, init_project
@@ -55,7 +55,7 @@ def parser():
     evidence.add_argument("--artifact", required=True, type=Path)
     evidence.add_argument("--summary", required=True)
     evidence.add_argument("--run")
-    for module in (core, product, diagnostics, study, team, report, mcp, capability, artifacts, discovery):
+    for module in (core, lab, product, diagnostics, study, team, report, mcp, capability, artifacts, discovery):
         module.register(commands)
     return cli
 
@@ -65,6 +65,8 @@ def interrupted(_signal, _frame):
 
 
 def dispatch(args):
+    if args.command == "lab":
+        return lab.dispatch(args)
     if args.command == "core-lab":
         return product.export_core_lab(args.target), 0
     if args.command == "core":

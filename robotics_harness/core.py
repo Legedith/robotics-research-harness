@@ -116,7 +116,7 @@ def assess(snapshot, required):
                      if issues else "Verify simulation mode and scene independently before motion.")}
 
 
-def check_wrist(rows):
+def check_wrist(rows, excursion_rad=0.08):
     """Validate the fixed UR5e probe protocol independently of Executive status."""
     expected = ["baseline"] * 2 + ["turn"] * 3 + ["return"] * 3
     if [r["phase"] for r in rows] != expected:
@@ -135,7 +135,9 @@ def check_wrist(rows):
             type(x) in (float, int) and -7 < x < 7 for x in q) for q in poses + world):
         raise ValueError("Expected six finite UR5e joint readings in radians")
     home = poses[0]
-    turn = home[:-1] + [home[-1] + (-0.08 if home[-1] > 0 else 0.08)]
+    if not .025 <= excursion_rad <= .08:
+        raise ValueError("Unsupported wrist excursion")
+    turn = home[:-1] + [home[-1] + (-excursion_rad if home[-1] > 0 else excursion_rad)]
     baseline = math.dist(home, poses[1])
     excursion = max(math.dist(turn, q) for q in poses[2:5])
     back = max(math.dist(home, q) for q in poses[5:])
@@ -211,6 +213,7 @@ def options(parser):
     parser.add_argument("--paths", action="store_true", help="include structural task paths, not execution order")
     parser.add_argument("--contracts", type=Path, help="compare --process with a saved SDK inventory")
     parser.add_argument("--wrist-trace", type=Path, help="replay the minimal_sim joint probe JSONL")
+    parser.add_argument("--radians", type=float, help="expected excursion for --wrist-trace (default 0.08)")
     parser.add_argument("--process", type=Path, help="inventory a binary BehaviorTree (core extra)")
     parser.add_argument("--build", type=Path, help="local BUILD file to inspect without executing it")
     parser.add_argument("--target", help="literal intrinsic_solution name in --build")
@@ -228,6 +231,8 @@ def dispatch(args):
     report = {"runtime_mode": "unverified", "task_outcome": "unverified",
               "motion_authorized": False, "issues": []}
     try:
+        if args.radians is not None and not args.wrist_trace:
+            raise ValueError("--radians requires --wrist-trace")
         if args.contact_pair:
             if (args.wrist_trace or args.live or args.snapshot or args.process or args.build
                     or args.target or args.require or args.contracts or args.paths):
@@ -241,7 +246,9 @@ def dispatch(args):
                 raise ValueError("Replay --wrist-trace separately from the inventory")
             rows = [json.loads(line) for line in args.wrist_trace.read_text().splitlines()]
             report["source"] = "wrist_replay"
-            report["motion"] = check_wrist(rows)
+            expected = .08 if args.radians is None else args.radians
+            report["motion"] = check_wrist(rows, expected)
+            report["expected_radians"] = expected
             if not report["motion"]["matched"]:
                 report["issues"].append("joint observations do not match the probe")
             return report, int(bool(report["issues"]))

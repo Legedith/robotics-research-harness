@@ -31,7 +31,7 @@ RESPONSE_SCHEMA = {
 def cli(*args, cwd=ROOT, expected=0):
     process = subprocess.run([sys.executable, "-B", "-m", "robotics_harness", *map(str, args)],
                              cwd=cwd, capture_output=True, text=True, timeout=15)
-    if process.returncode != expected:
+    if process.returncode not in (expected if isinstance(expected, tuple) else (expected,)):
         raise RuntimeError(f"harness command {args[0]} returned {process.returncode}: {process.stderr}")
     return json.loads(process.stdout)
 
@@ -188,9 +188,14 @@ def finding(case, work, mode):
 
 def score(case, response):
     response = response if isinstance(response, dict) else {}
-    truth = case["truth"]
-    checks = {key: response.get(key) == truth[key] for key in ("finding", "evidence_file", "scope")}
-    value = response.get("value")
-    checks["value"] = (type(value) in (int, float) and -1e9 <= value <= 1e9
-                       and math.isclose(value, truth["value"], abs_tol=1e-6))
+    checks = {}
+    for key, expected in case["truth"].items():
+        if key == "next_check" and not expected:
+            continue
+        value = response.get(key)
+        if type(expected) in (int, float):
+            checks[key] = (type(value) in (int, float) and -1e9 <= value <= 1e9
+                           and math.isclose(value, expected, abs_tol=1e-6))
+        else:
+            checks[key] = value == expected
     return {"checks": checks, "passed": all(checks.values())}

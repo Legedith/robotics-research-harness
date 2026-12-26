@@ -1,9 +1,18 @@
 ---
 name: robotics-harness
-description: Investigate Intrinsic Core solutions, Flowstate process dependencies, simulation failures, frame and timing disagreements, replay, liveness and deployment evidence.
+description: Set up Intrinsic Core, author and verify simulated tasks, debug solutions, inspect Flowstate processes, and investigate frames, timing, liveness and deployment evidence.
 ---
 
 # Robotics investigations
+
+For "set up Intrinsic Core", operate the CLI on the user's behalf. Read the
+repository AGENTS.md and docs/agent-lab.md when available. Run `lab doctor`,
+choose an authorized target and run `lab setup`; monitor with `lab status`.
+Prefer the existing lab or a new private KVM guest. Never install a native
+cluster on a personal machine or assume an existing installation is disposable.
+Use `lab replay` and `lab learn` for offline diagnostics, not proof of setup.
+The fixed wrist task, gravity fixture and controller checks demonstrate
+different things. For other goals, author native code; --goal is only a label.
 
 For Intrinsic Core, start with `workflow core`. Read the pinned Core AGENTS.md
 and native skill for the task. Inspect literal defaults with `core --build BUILD
